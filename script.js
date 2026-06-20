@@ -717,7 +717,7 @@ function viewArchivedDiary(id) {
         </div>
         ${diary.locked ? `<div class="view-field">
           <div class="view-field-label">Status</div>
-          <div class="view-field-value lock-badge-sm">🔒 Locked ${diary.lockedAt ? '· ' + new Date(diary.lockedAt).toLocaleString() : ''}</div>
+          <div class="view-field-value lock-badge-sm">🔒 Locked ${diary.lockedAt ? '· ' + formatDateTimeDDMMYYYY(diary.lockedAt) : ''}</div>
         </div>` : ''}
       </div>
     </div>
@@ -820,7 +820,7 @@ function printDiaryObject(diary) {
 
   const lockStamp = diary.locked
     ? `<div style="margin-top:8pt;padding:4pt 8pt;border:1.5px solid #1a3a6b;border-radius:3pt;display:inline-block;font-size:8.5pt;color:#1a3a6b;font-weight:bold;letter-spacing:0.06em;">
-        🔒 LOCKED — ${diary.lockedAt ? new Date(diary.lockedAt).toLocaleString() : 'Yes'}
+        🔒 LOCKED — ${diary.lockedAt ? formatDateTimeDDMMYYYY(diary.lockedAt) : 'Yes'}
       </div>`
     : '';
 
@@ -958,6 +958,25 @@ function printDiaryObject(diary) {
       color: #1a3a6b;
       margin-bottom: 16pt;
     }
+    .sig-row-3 {
+      display: flex;
+      gap: 20pt;
+      align-items: flex-end;
+    }
+    .sig-col {
+      flex: 1;
+    }
+    .sig-col .sig-label {
+      font-size: 8.5pt;
+      font-weight: bold;
+      color: #444;
+      margin-bottom: 20pt;
+      display: block;
+    }
+    .sig-col .sig-underline {
+      border-bottom: 1.5px solid #333;
+      height: 18pt;
+    }
     .sig-line {
       display: flex;
       align-items: flex-end;
@@ -991,13 +1010,13 @@ function printDiaryObject(diary) {
   <div class="print-header">
     <div>
       <div class="plant-name">OPERATIONS DIVISION — SHIFT DIARY</div>
-      <h1>Shift Logbook</h1>
+      <h1>RNPL CCR SHIFT DIARY</h1>
       ${lockStamp}
     </div>
     <div class="diary-ref">
       <div>Date: <strong>${escapeHtml(formatDateDisplay(diary.date))}</strong></div>
       <div>Shift: <strong>${escapeHtml(diary.shift || 'N/A')}</strong></div>
-      <div>Printed: ${new Date().toLocaleString()}</div>
+      <div>Printed: ${(d => `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`)(new Date())}</div>
     </div>
   </div>
 
@@ -1060,22 +1079,24 @@ function printDiaryObject(diary) {
   <!-- Signatures -->
   <div class="sig-block">
     <h3>Signatures</h3>
-    <div class="sig-line">
-      <div class="sig-label">Shift Engineer Signature:</div>
-      <div class="sig-underline"></div>
-    </div>
-    <div class="sig-line">
-      <div class="sig-label">Operator Signature:</div>
-      <div class="sig-underline"></div>
-    </div>
-    <div class="sig-line">
-      <div class="sig-label">Operator Signature:</div>
-      <div class="sig-underline"></div>
+    <div class="sig-row-3">
+      <div class="sig-col">
+        <div class="sig-label">Operator 1 (${escapeHtml(diary.operator1 || '_______________')})</div>
+        <div class="sig-underline"></div>
+      </div>
+      <div class="sig-col">
+        <div class="sig-label">Operator 2 (${escapeHtml(diary.operator2 || '_______________')})</div>
+        <div class="sig-underline"></div>
+      </div>
+      <div class="sig-col">
+        <div class="sig-label">Operator 3 (${escapeHtml(diary.operator3 || '_______________')})</div>
+        <div class="sig-underline"></div>
+      </div>
     </div>
   </div>
 
   <div class="print-footer">
-    <span>SHIFT LOGBOOK — Confidential Operations Record</span>
+    <span>RNPL CCR SHIFT DIARY — Confidential Operations Record</span>
     <span>Diary ID: ${escapeHtml(diary.id)}</span>
   </div>
 
@@ -1274,6 +1295,21 @@ function formatTime24(timeStr) {
   if (!timeStr) return '';
   // timeStr is already in HH:MM (24h) from the time input — just append " hrs"
   return timeStr + ' hrs';
+}
+
+/**
+ * Format a Date object or ISO string into dd/mm/yyyy HH:MM (locale-safe).
+ * @param {Date|string} dt
+ * @returns {string} e.g. "05/06/2026 01:51"
+ */
+function formatDateTimeDDMMYYYY(dt) {
+  const d = dt instanceof Date ? dt : new Date(dt);
+  const dd   = String(d.getDate()).padStart(2, '0');
+  const mm   = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const hh   = String(d.getHours()).padStart(2, '0');
+  const min  = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
 /**
