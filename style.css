@@ -925,6 +925,144 @@ select {
   outline: none;
 }
 
+/* ── Highlight Picker ─────────────────────────────────────── */
+.highlight-picker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.highlight-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 4px 0 0 4px !important;
+  border-right: none !important;
+  padding-right: 0.45rem !important;
+}
+
+.highlight-btn-icon {
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.highlight-btn-label {
+  font-size: 0.8rem;
+}
+
+.highlight-btn-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid rgba(0,0,0,0.25);
+  background: #ffff00;
+  flex-shrink: 0;
+}
+
+.highlight-arrow-btn {
+  border-radius: 0 4px 4px 0 !important;
+  padding: 0.25rem 0.4rem !important;
+  font-size: 0.72rem !important;
+  border-left: 1px solid var(--border) !important;
+}
+
+.highlight-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 200;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 0.6rem 0.7rem;
+  min-width: 210px;
+}
+
+.highlight-dropdown.open {
+  display: block;
+}
+
+.highlight-dropdown-label {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.45rem;
+}
+
+.highlight-color-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.highlight-color-swatch {
+  width: 28px;
+  height: 22px;
+  border-radius: 3px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.1s;
+  outline: none;
+}
+
+.highlight-color-swatch:hover {
+  transform: scale(1.15);
+  border-color: var(--text-secondary);
+}
+
+.highlight-color-swatch.active {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 1px var(--accent-blue);
+}
+
+.highlight-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border);
+}
+
+.highlight-custom-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  white-space: nowrap;
+}
+
+.highlight-custom-input {
+  width: 100%;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+  background: none;
+  padding: 1px;
+}
+
+.highlight-remove-btn {
+  width: 100%;
+  text-align: center;
+  color: var(--accent-red) !important;
+  border: 1px solid var(--accent-red) !important;
+  background: transparent !important;
+  font-size: 0.78rem !important;
+  padding: 0.2rem 0.5rem !important;
+  border-radius: 4px !important;
+}
+
+.highlight-remove-btn:hover {
+  background: rgba(239,68,68,0.1) !important;
+}
+
 .notes-editor {
   min-height: 140px;
   max-height: 420px;

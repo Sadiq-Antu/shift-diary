@@ -648,6 +648,109 @@ function notesInsertTable() {
   autoSaveDraft();
 }
 
+// ============================================================
+// HIGHLIGHT FEATURE
+// ============================================================
+
+/** Predefined highlight color palette */
+const HIGHLIGHT_COLORS = [
+  { color: '#ffff00', label: 'Yellow'       },
+  { color: '#90ee90', label: 'Green'        },
+  { color: '#87ceeb', label: 'Sky Blue'     },
+  { color: '#ffb347', label: 'Orange'       },
+  { color: '#ff9999', label: 'Pink/Red'     },
+  { color: '#dda0dd', label: 'Plum'         },
+  { color: '#f0e68c', label: 'Khaki'        },
+  { color: '#98fb98', label: 'Pale Green'   },
+  { color: '#b0e0e6', label: 'Powder Blue'  },
+  { color: '#ffd700', label: 'Gold'         },
+  { color: '#ffc0cb', label: 'Pink'         },
+  { color: '#e0e0e0', label: 'Light Grey'   },
+];
+
+/** Currently selected highlight color (default: yellow) */
+let _highlightColor = '#ffff00';
+
+/** Build the color grid once on first use */
+function initHighlightPicker() {
+  const grid = document.getElementById('highlight-color-grid');
+  if (!grid || grid.dataset.built) return;
+  HIGHLIGHT_COLORS.forEach(({ color, label }) => {
+    const btn = document.createElement('button');
+    btn.className   = 'highlight-color-swatch';
+    btn.title       = label;
+    btn.style.background = color;
+    btn.dataset.color    = color;
+    btn.addEventListener('click', () => {
+      setHighlightColor(color);
+      closeHighlightPicker();
+      notesApplyHighlight();
+    });
+    grid.appendChild(btn);
+  });
+  grid.dataset.built = '1';
+  updateHighlightSwatch();
+}
+
+/** Update the swatch preview on the toolbar button */
+function updateHighlightSwatch() {
+  const swatch = document.getElementById('highlight-swatch');
+  if (swatch) swatch.style.background = _highlightColor;
+  // Also mark the active swatch in the grid
+  document.querySelectorAll('.highlight-color-swatch').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.color === _highlightColor);
+  });
+  const customInput = document.getElementById('highlight-custom-color');
+  if (customInput) customInput.value = _highlightColor;
+}
+
+/** Set the active highlight color */
+function setHighlightColor(color) {
+  _highlightColor = color;
+  updateHighlightSwatch();
+}
+
+/** Toggle the highlight color dropdown */
+function toggleHighlightPicker(e) {
+  e.stopPropagation();
+  initHighlightPicker();
+  const dropdown = document.getElementById('highlight-dropdown');
+  const isOpen   = dropdown.classList.contains('open');
+  closeHighlightPicker();
+  if (!isOpen) {
+    dropdown.classList.add('open');
+  }
+}
+
+/** Close the dropdown */
+function closeHighlightPicker() {
+  const dropdown = document.getElementById('highlight-dropdown');
+  if (dropdown) dropdown.classList.remove('open');
+}
+
+/** Apply highlight to selected text */
+function notesApplyHighlight() {
+  document.getElementById('notes-editor').focus();
+  document.execCommand('hiliteColor', false, _highlightColor);
+  autoSaveDraft();
+}
+
+/** Remove highlight from selected text */
+function notesRemoveHighlight() {
+  closeHighlightPicker();
+  document.getElementById('notes-editor').focus();
+  document.execCommand('hiliteColor', false, 'transparent');
+  autoSaveDraft();
+}
+
+// Close highlight dropdown when clicking outside
+document.addEventListener('click', (e) => {
+  const wrap = document.getElementById('highlight-picker-wrap');
+  if (wrap && !wrap.contains(e.target)) {
+    closeHighlightPicker();
+  }
+});
+
 /** Check if the notes editor has any meaningful content */
 function notesHasContent() {
   const el = document.getElementById('notes-editor');

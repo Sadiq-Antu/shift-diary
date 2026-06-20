@@ -131,6 +131,26 @@
           </div>
           <div class="notes-toolbar-sep"></div>
           <div class="notes-toolbar-group">
+            <div class="highlight-picker-wrap" id="highlight-picker-wrap">
+              <button class="notes-btn highlight-btn" id="highlight-apply-btn" onclick="notesApplyHighlight()" title="Highlight selected text">
+                <span class="highlight-btn-icon">🖊</span>
+                <span class="highlight-btn-label">Highlight</span>
+                <span class="highlight-btn-swatch" id="highlight-swatch"></span>
+              </button>
+              <button class="notes-btn highlight-arrow-btn" onclick="toggleHighlightPicker(event)" title="Choose highlight color">▾</button>
+              <div class="highlight-dropdown" id="highlight-dropdown">
+                <div class="highlight-dropdown-label">Pick a highlight color</div>
+                <div class="highlight-color-grid" id="highlight-color-grid"></div>
+                <div class="highlight-custom-row">
+                  <label class="highlight-custom-label">Custom:</label>
+                  <input type="color" id="highlight-custom-color" class="highlight-custom-input" value="#ffff00" oninput="setHighlightColor(this.value)" />
+                </div>
+                <button class="notes-btn highlight-remove-btn" onclick="notesRemoveHighlight()">✕ Remove Highlight</button>
+              </div>
+            </div>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
             <button class="notes-btn" onclick="notesCmd('insertUnorderedList')" title="Bullet List">• List</button>
             <button class="notes-btn" onclick="notesCmd('insertOrderedList')"   title="Numbered List">1. List</button>
           </div>
