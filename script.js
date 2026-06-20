@@ -38,9 +38,23 @@ function setTodayDate() {
   }
 }
 
-/** Returns today as YYYY-MM-DD */
+/** Returns today as DD/MM/YYYY */
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const dd   = String(d.getDate()).padStart(2, '0');
+  const mm   = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/**
+ * Auto-format date input: accepts ddmmyyyy (8 digits) or dd/mm/yyyy.
+ */
+function autoFormatDateInput(inputEl) {
+  let val = inputEl.value.replace(/\D/g, '');
+  if (val.length === 8) {
+    inputEl.value = val.slice(0,2) + '/' + val.slice(2,4) + '/' + val.slice(4,8);
+  }
 }
 
 // ============================================================
@@ -616,7 +630,10 @@ function renderArchive() {
   }
 
   // Sort by date descending (most recent first)
-  filtered.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  filtered.sort((a, b) => {
+    const toSortable = s => { const p = (s||'').split('/'); return p.length===3 ? p[2]+p[1]+p[0] : s; };
+    return toSortable(b.date).localeCompare(toSortable(a.date));
+  });
 
   container.innerHTML = '';
 
@@ -809,14 +826,11 @@ function printDiaryObject(diary) {
         </tr>`
       ).join('');
 
-  // Additional Notes — only print if there's actual content
-  const hasNotes = diary.additionalNotes && diary.additionalNotes.replace(/<[^>]*>/g,'').trim().length > 0;
-  const notesSection = hasNotes
-    ? `<div class="section">
+  // Additional Notes — always shown in print
+  const notesSection = `<div class="section">
         <div class="section-title">Additional Notes</div>
-        <div class="notes-print-block">${diary.additionalNotes}</div>
-      </div>`
-    : '';
+        <div class="notes-print-block">${diary.additionalNotes || ''}</div>
+      </div>`;
 
   const lockStamp = diary.locked
     ? `<div style="margin-top:8pt;padding:4pt 8pt;border:1.5px solid #1a3a6b;border-radius:3pt;display:inline-block;font-size:8.5pt;color:#1a3a6b;font-weight:bold;letter-spacing:0.06em;">
@@ -910,7 +924,7 @@ function printDiaryObject(diary) {
       border: 1px solid #ccc;
       border-radius: 3pt;
       padding: 8pt 10pt;
-      min-height: 30pt;
+      min-height: 60pt;
       font-size: 10pt;
       background: #fafafa;
       line-height: 1.6;
@@ -1320,10 +1334,14 @@ function formatDateTimeDDMMYYYY(dt) {
 function formatDateDisplay(dateStr) {
   if (!dateStr) return 'N/A';
   try {
-    // Parse as local date to avoid UTC offset issues
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    // Input is dd/mm/yyyy
+    const parts = dateStr.split('/');
+    if (parts.length === 3) {
+      const [dd, mm, yyyy] = parts.map(Number);
+      const dt = new Date(yyyy, mm - 1, dd);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    return dateStr;
   } catch (e) {
     return dateStr;
   }
