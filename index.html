@@ -42,8 +42,14 @@
         <div class="title-actions">
           <button class="btn btn-secondary" onclick="newDiary()" title="Start a new blank diary">＋ New Diary</button>
           <button class="btn btn-primary" onclick="saveDiary()" title="Save diary to archive">💾 Save Diary</button>
+          <button class="btn btn-lock" id="lock-diary-btn" onclick="lockDiary()" title="Lock diary — no further edits allowed">🔒 Lock Diary</button>
           <button class="btn btn-accent" onclick="printDiary()" title="Print diary">🖨 Print</button>
         </div>
+      </div>
+
+      <!-- Lock Banner -->
+      <div id="lock-banner" class="lock-banner hidden">
+        🔒 This diary has been <strong>locked</strong> and is read-only. No further edits are permitted.
       </div>
 
       <!-- Diary Header Fields -->
@@ -104,6 +110,58 @@
           </thead>
           <tbody id="events-tbody"></tbody>
         </table>
+      </section>
+
+      <!-- Additional Notes (Rich Text) -->
+      <section class="card" id="diary-notes-card">
+        <div class="card-title">📝 Additional Notes</div>
+
+        <!-- Toolbar -->
+        <div id="notes-toolbar" class="notes-toolbar">
+          <div class="notes-toolbar-group">
+            <button class="notes-btn" onclick="notesCmd('bold')"          title="Bold"><b>B</b></button>
+            <button class="notes-btn" onclick="notesCmd('italic')"        title="Italic"><i>I</i></button>
+            <button class="notes-btn" onclick="notesCmd('underline')"     title="Underline"><u>U</u></button>
+            <button class="notes-btn" onclick="notesCmd('strikeThrough')" title="Strikethrough"><s>S</s></button>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
+            <button class="notes-btn" onclick="notesCmd('insertUnorderedList')" title="Bullet List">• List</button>
+            <button class="notes-btn" onclick="notesCmd('insertOrderedList')"   title="Numbered List">1. List</button>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
+            <select class="notes-select" onchange="notesCmd('formatBlock', this.value); this.value=''" title="Heading">
+              <option value="">Paragraph</option>
+              <option value="h3">Heading 3</option>
+              <option value="h4">Heading 4</option>
+              <option value="p">Normal</option>
+            </select>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
+            <button class="notes-btn" onclick="notesInsertTable()" title="Insert Table">⊞ Table</button>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
+            <button class="notes-btn" onclick="notesCmd('justifyLeft')"   title="Align Left">⬅</button>
+            <button class="notes-btn" onclick="notesCmd('justifyCenter')" title="Center">↔</button>
+            <button class="notes-btn" onclick="notesCmd('justifyRight')"  title="Align Right">➡</button>
+          </div>
+          <div class="notes-toolbar-sep"></div>
+          <div class="notes-toolbar-group">
+            <button class="notes-btn" onclick="notesCmd('undo')" title="Undo">↩</button>
+            <button class="notes-btn" onclick="notesCmd('redo')" title="Redo">↪</button>
+          </div>
+        </div>
+
+        <div id="notes-editor"
+             class="notes-editor"
+             contenteditable="true"
+             spellcheck="true"
+             data-placeholder="Add supplementary notes here — supports bold, bullets, tables, headings…"
+             oninput="autoSaveDraft()">
+        </div>
       </section>
 
       <!-- Next Shift Instructions -->
@@ -204,7 +262,7 @@
         <div class="form-group">
           <label for="event-time">Time <span style="font-weight:normal;font-size:0.85em;color:var(--text-muted)">(24-hr format, e.g. 14:35)</span></label>
           <div class="time-input-row">
-            <input type="text" id="event-time" placeholder="HH:MM" maxlength="5" pattern="[0-2][0-9]:[0-5][0-9]" autocomplete="off" />
+            <input type="text" id="event-time" placeholder="HH:MM or 1525" maxlength="5" autocomplete="off" onblur="autoFormatTimeInput(this)" />
             <button class="btn btn-sm btn-secondary" onclick="setNowTime()" title="Use current time">⏱ Now</button>
           </div>
         </div>

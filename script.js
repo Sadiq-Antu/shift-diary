@@ -178,17 +178,19 @@ function showAutosaveIndicator() {
  */
 function createBlankDiary() {
   return {
-    id:           generateId(),
-    createdAt:    new Date().toISOString(),
-    updatedAt:    new Date().toISOString(),
-    date:         '',
-    shift:        '',
-    operator1:    '',
-    operator2:    '',
-    operator3:    '',
-    status:       '',
-    events:       [],   // array of { id, time, description }
-    instructions: ''
+    id:              generateId(),
+    createdAt:       new Date().toISOString(),
+    updatedAt:       new Date().toISOString(),
+    locked:          false,     // once true, diary cannot be edited
+    date:            '',
+    shift:           '',
+    operator1:       '',
+    operator2:       '',
+    operator3:       '',
+    status:          '',
+    events:          [],        // array of { id, time, description }
+    additionalNotes: '',        // rich-text HTML from the notes editor
+    instructions:    ''
   };
 }
 
@@ -203,14 +205,16 @@ function generateId() {
 
 /** Read form fields and write values into currentDiary */
 function collectFormIntoDiary() {
-  currentDiary.date         = document.getElementById('diary-date').value;
-  currentDiary.shift        = document.getElementById('diary-shift').value;
-  currentDiary.operator1    = document.getElementById('diary-operator1').value.trim();
-  currentDiary.operator2    = document.getElementById('diary-operator2').value.trim();
-  currentDiary.operator3    = document.getElementById('diary-operator3').value.trim();
-  currentDiary.status       = document.getElementById('diary-status').value;
-  currentDiary.instructions = document.getElementById('diary-instructions').value;
-  currentDiary.updatedAt    = new Date().toISOString();
+  currentDiary.date            = document.getElementById('diary-date').value;
+  currentDiary.shift           = document.getElementById('diary-shift').value;
+  currentDiary.operator1       = document.getElementById('diary-operator1').value.trim();
+  currentDiary.operator2       = document.getElementById('diary-operator2').value.trim();
+  currentDiary.operator3       = document.getElementById('diary-operator3').value.trim();
+  currentDiary.status          = document.getElementById('diary-status').value;
+  currentDiary.instructions    = document.getElementById('diary-instructions').value;
+  const notesEl = document.getElementById('notes-editor');
+  if (notesEl) currentDiary.additionalNotes = notesEl.innerHTML;
+  currentDiary.updatedAt       = new Date().toISOString();
 }
 
 /** Write diary values into the form fields */
@@ -222,11 +226,154 @@ function populateFormFromDiary(diary) {
   document.getElementById('diary-operator3').value    = diary.operator3   || '';
   document.getElementById('diary-status').value       = diary.status      || '';
   document.getElementById('diary-instructions').value = diary.instructions|| '';
+  const notesEl = document.getElementById('notes-editor');
+  if (notesEl) notesEl.innerHTML = diary.additionalNotes || '';
+  applyLockState(diary.locked || false);
 }
 
 // ============================================================
-// NEW DIARY
+// LOCK / UNLOCK DIARY
 // ============================================================
+
+/**
+ * Lock the current diary. Once locked, all fields become read-only.
+ * The diary is also automatically saved to the archive.
+ */
+function lockDiary() {
+  if (!confirmAction('Lock this diary? Once locked, it cannot be edited again. It will be saved to the archive.')) return;
+
+  collectFormIntoDiary();
+
+  if (!currentDiary.date || !currentDiary.shift) {
+    showToast('Please fill in Date and Shift before locking.', 'warn');
+    return;
+  }
+
+  currentDiary.locked    = true;
+  currentDiary.lockedAt  = new Date().toISOString();
+  currentDiary.updatedAt = new Date().toISOString();
+
+  // Persist to archive
+  const diaries    = loadDiaries();
+  const existingIdx = diaries.findIndex(d => d.id === currentDiary.id);
+  if (existingIdx >= 0) {
+    diaries[existingIdx] = currentDiary;
+  } else {
+    diaries.push(currentDiary);
+  }
+  saveDiaries(diaries);
+  clearDraft();
+
+  applyLockState(true);
+  renderEvents();
+  renderArchive();
+  updateBackupStats();
+  showToast('🔒 Diary locked and saved. It can no longer be edited.');
+}
+
+/**
+ * Apply or remove the locked visual/functional state on the diary form.
+ * @param {boolean} locked
+ */
+function applyLockState(locked) {
+  const lockBtn   = document.getElementById('lock-diary-btn');
+  const saveBtn   = document.querySelector('[onclick="saveDiary()"]');
+  const newBtn    = document.querySelector('[onclick="newDiary()"]');
+  const fields    = ['diary-date','diary-shift','diary-operator1','diary-operator2','diary-operator3','diary-status','diary-instructions'];
+  const notesEl   = document.getElementById('notes-editor');
+  const notesBar  = document.getElementById('notes-toolbar');
+  const addEvtBtn = document.querySelector('[onclick="openAddEventModal()"]');
+  const lockBanner = document.getElementById('lock-banner');
+
+  if (locked) {
+    // Disable all form inputs
+    fields.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute('disabled', 'true');
+    });
+    if (notesEl) {
+      notesEl.setAttribute('contenteditable', 'false');
+      notesEl.style.pointerEvents = 'none';
+      notesEl.style.opacity = '0.7';
+    }
+    if (notesBar) notesBar.style.display = 'none';
+    if (addEvtBtn) addEvtBtn.style.display = 'none';
+    if (saveBtn)   saveBtn.style.display   = 'none';
+    if (lockBtn) {
+      lockBtn.textContent = '🔒 Locked';
+      lockBtn.disabled    = true;
+      lockBtn.classList.add('btn-locked');
+    }
+    if (lockBanner) lockBanner.classList.remove('hidden');
+  } else {
+    fields.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.removeAttribute('disabled');
+    });
+    if (notesEl) {
+      notesEl.setAttribute('contenteditable', 'true');
+      notesEl.style.pointerEvents = '';
+      notesEl.style.opacity = '';
+    }
+    if (notesBar) notesBar.style.display = '';
+    if (addEvtBtn) addEvtBtn.style.display = '';
+    if (saveBtn)   saveBtn.style.display   = '';
+    if (lockBtn) {
+      lockBtn.textContent = '🔒 Lock Diary';
+      lockBtn.disabled    = false;
+      lockBtn.classList.remove('btn-locked');
+    }
+    if (lockBanner) lockBanner.classList.add('hidden');
+  }
+}
+
+
+
+// ============================================================
+// RICH TEXT NOTES EDITOR
+// ============================================================
+
+/**
+ * Execute a formatting command on the notes editor.
+ * @param {string} cmd  — execCommand name (bold, italic, etc.)
+ * @param {string} [val] — optional value (e.g. for insertHTML)
+ */
+function notesCmd(cmd, val = null) {
+  document.getElementById('notes-editor').focus();
+  document.execCommand(cmd, false, val);
+  autoSaveDraft();
+}
+
+/** Insert a table into the notes editor */
+function notesInsertTable() {
+  const rows = parseInt(prompt('Number of rows:', '3'), 10);
+  const cols = parseInt(prompt('Number of columns:', '3'), 10);
+  if (!rows || !cols || rows < 1 || cols < 1) return;
+
+  let html = '<table class="notes-table"><tbody>';
+  for (let r = 0; r < rows; r++) {
+    html += '<tr>';
+    for (let c = 0; c < cols; c++) {
+      html += r === 0
+        ? `<th contenteditable="true">Header ${c + 1}</th>`
+        : `<td contenteditable="true">&nbsp;</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table><p><br></p>';
+  document.getElementById('notes-editor').focus();
+  document.execCommand('insertHTML', false, html);
+  autoSaveDraft();
+}
+
+/** Check if the notes editor has any meaningful content */
+function notesHasContent() {
+  const el = document.getElementById('notes-editor');
+  if (!el) return false;
+  const text = el.innerText.trim();
+  const html = el.innerHTML.trim();
+  return text.length > 0 || html.includes('<table') || html.includes('<img');
+}
 
 /**
  * Clear the form and start a fresh diary.
@@ -311,6 +458,8 @@ function renderEvents() {
   // Sort events by time (HH:MM string comparison works for 24h format)
   const sorted = [...currentDiary.events].sort((a, b) => a.time.localeCompare(b.time));
 
+  const isLocked = currentDiary && currentDiary.locked;
+
   tbody.innerHTML = '';
   sorted.forEach(evt => {
     const tr = document.createElement('tr');
@@ -318,8 +467,10 @@ function renderEvents() {
       <td class="event-time-cell">${escapeHtml(formatTime24(evt.time))}</td>
       <td>${escapeHtml(evt.description)}</td>
       <td class="event-actions">
-        <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
-        <button class="btn btn-sm btn-danger"    onclick="deleteEvent('${evt.id}')"          title="Delete">🗑</button>
+        ${isLocked ? '' : `
+          <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
+          <button class="btn btn-sm btn-danger"    onclick="deleteEvent('${evt.id}')"          title="Delete">🗑</button>
+        `}
       </td>
     `;
     tbody.appendChild(tr);
@@ -355,7 +506,9 @@ function openEditEventModal(id) {
 
 /** Save event from modal (add or update) */
 function saveEvent() {
-  const rawTime = document.getElementById('event-time').value.trim();
+  const timeInput = document.getElementById('event-time');
+  autoFormatTimeInput(timeInput);                 // normalise 1525 → 15:25
+  const rawTime = timeInput.value.trim();
   const desc    = document.getElementById('event-desc').value.trim();
 
   // Validate 24hr format HH:MM
@@ -416,6 +569,21 @@ function setNowTime() {
   document.getElementById('event-time').value = `${hh}:${mm}`;
 }
 
+/**
+ * Auto-format time input: if user types 4 digits (e.g. 1525), convert to HH:MM (15:25).
+ * Fires on blur so user can type freely without interruption.
+ */
+function autoFormatTimeInput(inputEl) {
+  let val = inputEl.value.replace(/\D/g, ''); // strip non-digits
+  if (val.length === 3) val = '0' + val;       // e.g. "900" → "0900"
+  if (val.length === 4) {
+    const hh = val.slice(0, 2);
+    const mm = val.slice(2, 4);
+    inputEl.value = `${hh}:${mm}`;
+  }
+  // If already in HH:MM format, leave it alone
+}
+
 function closeEventModal() {
   document.getElementById('event-modal').classList.add('hidden');
   editingEventId = null;
@@ -466,12 +634,14 @@ function renderArchive() {
     const badgeClass = diary.shift ? `shift-badge shift-badge-${diary.shift}` : 'shift-badge';
     const eventCount = diary.events ? diary.events.length : 0;
     const displayDate = diary.date ? formatDateDisplay(diary.date) : 'No date';
+    const lockIcon = diary.locked ? '<span class="lock-icon-sm" title="Locked">🔒</span>' : '';
 
     div.innerHTML = `
       <div class="archive-item-info">
         <div class="archive-item-date">
           ${escapeHtml(displayDate)}
           <span class="${badgeClass}">${escapeHtml(diary.shift || '?')}</span>
+          ${lockIcon}
         </div>
         <div class="archive-item-meta">
           ${escapeHtml(diary.operator1 || 'N/A')}
@@ -483,7 +653,7 @@ function renderArchive() {
       </div>
       <div class="archive-item-actions">
         <button class="btn btn-sm btn-secondary" onclick="viewArchivedDiary('${diary.id}')">👁 View</button>
-        <button class="btn btn-sm btn-accent"    onclick="loadArchivedDiaryForEdit('${diary.id}')">✏️ Edit</button>
+        ${diary.locked ? '' : `<button class="btn btn-sm btn-accent" onclick="loadArchivedDiaryForEdit('${diary.id}')">✏️ Edit</button>`}
         <button class="btn btn-sm btn-accent"    onclick="printArchivedDiary('${diary.id}')">🖨 Print</button>
         <button class="btn btn-sm btn-danger"    onclick="deleteArchivedDiary('${diary.id}')">🗑 Delete</button>
       </div>
@@ -512,7 +682,14 @@ function viewArchivedDiary(id) {
       </table>`;
 
   document.getElementById('view-modal-title').textContent =
-    `${formatDateDisplay(diary.date)} — ${diary.shift || '?'} Shift`;
+    `${formatDateDisplay(diary.date)} — ${diary.shift || '?'} Shift${diary.locked ? '  🔒' : ''}`;
+
+  const notesSection = diary.additionalNotes && diary.additionalNotes.trim()
+    ? `<div class="view-section">
+        <div class="view-section-title">Additional Notes</div>
+        <div class="view-text-block notes-rendered">${diary.additionalNotes}</div>
+      </div>`
+    : '';
 
   document.getElementById('view-modal-body').innerHTML = `
     <div class="view-section">
@@ -538,6 +715,10 @@ function viewArchivedDiary(id) {
           <div class="view-field-label">Operator 3</div>
           <div class="view-field-value">${escapeHtml(diary.operator3 || 'N/A')}</div>
         </div>
+        ${diary.locked ? `<div class="view-field">
+          <div class="view-field-label">Status</div>
+          <div class="view-field-value lock-badge-sm">🔒 Locked ${diary.lockedAt ? '· ' + new Date(diary.lockedAt).toLocaleString() : ''}</div>
+        </div>` : ''}
       </div>
     </div>
     <div class="view-section">
@@ -548,6 +729,7 @@ function viewArchivedDiary(id) {
       <div class="view-section-title">Shift Event Log (${sortedEvents.length} entries)</div>
       ${eventsHtml}
     </div>
+    ${notesSection}
     <div class="view-section">
       <div class="view-section-title">Instructions for Next Shift</div>
       <div class="view-text-block">${escapeHtml(diary.instructions || '(none)')}</div>
@@ -626,6 +808,21 @@ function printDiaryObject(diary) {
           <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtml(e.description)}</td>
         </tr>`
       ).join('');
+
+  // Additional Notes — only print if there's actual content
+  const hasNotes = diary.additionalNotes && diary.additionalNotes.replace(/<[^>]*>/g,'').trim().length > 0;
+  const notesSection = hasNotes
+    ? `<div class="section">
+        <div class="section-title">Additional Notes</div>
+        <div class="notes-print-block">${diary.additionalNotes}</div>
+      </div>`
+    : '';
+
+  const lockStamp = diary.locked
+    ? `<div style="margin-top:8pt;padding:4pt 8pt;border:1.5px solid #1a3a6b;border-radius:3pt;display:inline-block;font-size:8.5pt;color:#1a3a6b;font-weight:bold;letter-spacing:0.06em;">
+        🔒 LOCKED — ${diary.lockedAt ? new Date(diary.lockedAt).toLocaleString() : 'Yes'}
+      </div>`
+    : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -709,6 +906,27 @@ function printDiaryObject(diary) {
       white-space: pre-wrap;
       background: #fafafa;
     }
+    .notes-print-block {
+      border: 1px solid #ccc;
+      border-radius: 3pt;
+      padding: 8pt 10pt;
+      min-height: 30pt;
+      font-size: 10pt;
+      background: #fafafa;
+      line-height: 1.6;
+    }
+    .notes-print-block table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 6pt 0;
+    }
+    .notes-print-block th, .notes-print-block td {
+      border: 1px solid #aaa;
+      padding: 3pt 6pt;
+      font-size: 9.5pt;
+    }
+    .notes-print-block th { background: #eef1f8; font-weight: bold; }
+    .notes-print-block ul, .notes-print-block ol { padding-left: 18pt; margin: 4pt 0; }
     table.events-tbl {
       width: 100%;
       border-collapse: collapse;
@@ -774,6 +992,7 @@ function printDiaryObject(diary) {
     <div>
       <div class="plant-name">OPERATIONS DIVISION — SHIFT DIARY</div>
       <h1>Shift Logbook</h1>
+      ${lockStamp}
     </div>
     <div class="diary-ref">
       <div>Date: <strong>${escapeHtml(formatDateDisplay(diary.date))}</strong></div>
@@ -827,11 +1046,10 @@ function printDiaryObject(diary) {
       </thead>
       <tbody>${eventsRows}</tbody>
     </table>
-    <div style="margin-top:10pt;">
-      <div style="font-size:7.5pt;font-weight:bold;letter-spacing:0.1em;text-transform:uppercase;color:#888;margin-bottom:4pt;">Additional Notes (Handwritten)</div>
-      <div style="border:1px dashed #bbb;border-radius:3pt;padding:6pt 8pt;min-height:80pt;background:#fafafa;"></div>
-    </div>
   </div>
+
+  <!-- Additional Notes (only if present) -->
+  ${notesSection}
 
   <!-- Instructions -->
   <div class="section">

@@ -1,0 +1,21 @@
+v4 to v5
+
+I have named this version of the tool as v4 and it is working fine. Now I want to make a few more adjustments.
+
+in the add events. If a user inputs the time as 1525, it will take it as 15:25. if the user inputs the time as 1600 it will take as 16:00. So modify the code to do so.
+There will be a lock button. When operators end there shift they will lock their diary. After locking a diary it can not be edited again.
+Add an Additional Note box after the Events. We will have the note taking features like texts, add tables, bullet points and other basic word file or note taking features. If there is no entry it will not be there in the printed version.
+Give me all the updated files together.
+
+
+changes needed in the v6
+
+change the date format to : dd/mm/yyyy instead of mm/dd/yyyy
+
+If there is no entry in the additional notes keep it blank in the printed version. 
+
+Print layout change:
+
+Instead of SHIFT LOGBOOK, change it to RNPL CCR SHIFT DIARY
+
+In the Signature section remove the signature of Shift Engineer. Keep 3 signature for 3 operators and keep them in the same line. No need of 3 separate lines. 
