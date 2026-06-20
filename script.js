@@ -705,17 +705,11 @@ function saveDiary() {
   }
 
   saveDiaries(diaries);
-  clearDraft();
+  saveDraftData(currentDiary);  // keep draft in sync with the saved state
 
-  showToast('✅ Diary saved to archive.');
+  showToast('✅ Diary saved.');
   renderArchive();
   updateBackupStats();
-
-  // Start a fresh diary after saving
-  currentDiary = createBlankDiary();
-  populateFormFromDiary(currentDiary);
-  setTodayDate();
-  renderEvents();
 }
 
 // ============================================================
