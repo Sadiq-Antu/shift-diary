@@ -183,8 +183,9 @@ function createBlankDiary() {
     updatedAt:    new Date().toISOString(),
     date:         '',
     shift:        '',
-    engineer:     '',
-    operators:    '',
+    operator1:    '',
+    operator2:    '',
+    operator3:    '',
     status:       '',
     events:       [],   // array of { id, time, description }
     instructions: ''
@@ -204,8 +205,9 @@ function generateId() {
 function collectFormIntoDiary() {
   currentDiary.date         = document.getElementById('diary-date').value;
   currentDiary.shift        = document.getElementById('diary-shift').value;
-  currentDiary.engineer     = document.getElementById('diary-engineer').value.trim();
-  currentDiary.operators    = document.getElementById('diary-operators').value.trim();
+  currentDiary.operator1    = document.getElementById('diary-operator1').value.trim();
+  currentDiary.operator2    = document.getElementById('diary-operator2').value.trim();
+  currentDiary.operator3    = document.getElementById('diary-operator3').value.trim();
   currentDiary.status       = document.getElementById('diary-status').value;
   currentDiary.instructions = document.getElementById('diary-instructions').value;
   currentDiary.updatedAt    = new Date().toISOString();
@@ -215,8 +217,9 @@ function collectFormIntoDiary() {
 function populateFormFromDiary(diary) {
   document.getElementById('diary-date').value         = diary.date        || '';
   document.getElementById('diary-shift').value        = diary.shift       || '';
-  document.getElementById('diary-engineer').value     = diary.engineer    || '';
-  document.getElementById('diary-operators').value    = diary.operators   || '';
+  document.getElementById('diary-operator1').value    = diary.operator1   || '';
+  document.getElementById('diary-operator2').value    = diary.operator2   || '';
+  document.getElementById('diary-operator3').value    = diary.operator3   || '';
   document.getElementById('diary-status').value       = diary.status      || '';
   document.getElementById('diary-instructions').value = diary.instructions|| '';
 }
@@ -352,14 +355,23 @@ function openEditEventModal(id) {
 
 /** Save event from modal (add or update) */
 function saveEvent() {
-  const time = document.getElementById('event-time').value.trim();
-  const desc = document.getElementById('event-desc').value.trim();
+  const rawTime = document.getElementById('event-time').value.trim();
+  const desc    = document.getElementById('event-desc').value.trim();
 
-  if (!time) {
+  // Validate 24hr format HH:MM
+  const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+  if (!rawTime) {
     showToast('Please enter a time for the event.', 'warn');
     document.getElementById('event-time').focus();
     return;
   }
+  if (!timeRegex.test(rawTime)) {
+    showToast('Enter time in 24-hr format, e.g. 14:35 or 08:00.', 'warn');
+    document.getElementById('event-time').focus();
+    return;
+  }
+  const time = rawTime; // already clean HH:MM
+
   if (!desc) {
     showToast('Please enter a description for the event.', 'warn');
     document.getElementById('event-desc').focus();
@@ -429,8 +441,9 @@ function renderArchive() {
     filtered = diaries.filter(d =>
       (d.date       || '').includes(searchVal) ||
       (d.shift      || '').toLowerCase().includes(searchVal) ||
-      (d.engineer   || '').toLowerCase().includes(searchVal) ||
-      (d.operators  || '').toLowerCase().includes(searchVal)
+      (d.operator1  || '').toLowerCase().includes(searchVal) ||
+      (d.operator2  || '').toLowerCase().includes(searchVal) ||
+      (d.operator3  || '').toLowerCase().includes(searchVal)
     );
   }
 
@@ -461,9 +474,9 @@ function renderArchive() {
           <span class="${badgeClass}">${escapeHtml(diary.shift || '?')}</span>
         </div>
         <div class="archive-item-meta">
-          <strong>${escapeHtml(diary.engineer || 'Unknown Engineer')}</strong>
-          &nbsp;·&nbsp;
-          Operators: ${escapeHtml(diary.operators || 'N/A')}
+          ${escapeHtml(diary.operator1 || 'N/A')}
+          ${diary.operator2 ? ' &nbsp;·&nbsp; ' + escapeHtml(diary.operator2) : ''}
+          ${diary.operator3 ? ' &nbsp;·&nbsp; ' + escapeHtml(diary.operator3) : ''}
           &nbsp;·&nbsp;
           ${eventCount} event${eventCount !== 1 ? 's' : ''}
         </div>
@@ -514,12 +527,16 @@ function viewArchivedDiary(id) {
           <div class="view-field-value">${escapeHtml(diary.shift || 'N/A')}</div>
         </div>
         <div class="view-field">
-          <div class="view-field-label">Shift Engineer</div>
-          <div class="view-field-value">${escapeHtml(diary.engineer || 'N/A')}</div>
+          <div class="view-field-label">Operator 1</div>
+          <div class="view-field-value">${escapeHtml(diary.operator1 || 'N/A')}</div>
         </div>
         <div class="view-field">
-          <div class="view-field-label">Operators</div>
-          <div class="view-field-value">${escapeHtml(diary.operators || 'N/A')}</div>
+          <div class="view-field-label">Operator 2</div>
+          <div class="view-field-value">${escapeHtml(diary.operator2 || 'N/A')}</div>
+        </div>
+        <div class="view-field">
+          <div class="view-field-label">Operator 3</div>
+          <div class="view-field-value">${escapeHtml(diary.operator3 || 'N/A')}</div>
         </div>
       </div>
     </div>
@@ -663,7 +680,7 @@ function printDiaryObject(diary) {
     }
     .info-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 8pt;
       margin-bottom: 6pt;
     }
@@ -778,12 +795,16 @@ function printDiaryObject(diary) {
         <div class="val">${escapeHtml(diary.shift || 'N/A')}</div>
       </div>
       <div class="info-field">
-        <label>Shift Engineer</label>
-        <div class="val">${escapeHtml(diary.engineer || '')}</div>
+        <label>Operator Name 1</label>
+        <div class="val">${escapeHtml(diary.operator1 || '')}</div>
       </div>
       <div class="info-field">
-        <label>Operator(s)</label>
-        <div class="val">${escapeHtml(diary.operators || '')}</div>
+        <label>Operator Name 2</label>
+        <div class="val">${escapeHtml(diary.operator2 || '')}</div>
+      </div>
+      <div class="info-field">
+        <label>Operator Name 3</label>
+        <div class="val">${escapeHtml(diary.operator3 || '')}</div>
       </div>
     </div>
   </div>
