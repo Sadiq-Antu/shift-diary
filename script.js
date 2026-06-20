@@ -57,6 +57,18 @@ function autoFormatDateInput(inputEl) {
   }
 }
 
+/**
+ * Called when user picks a date from the native calendar picker.
+ * Converts YYYY-MM-DD (native picker value) to DD/MM/YYYY in the text field.
+ * @param {string} val — YYYY-MM-DD from the native date input
+ */
+function applyDateFromPicker(val) {
+  if (!val) return;
+  const [yyyy, mm, dd] = val.split('-');
+  document.getElementById('diary-date').value = `${dd}/${mm}/${yyyy}`;
+  autoSaveDraft();
+}
+
 // ============================================================
 // NAVIGATION
 // ============================================================

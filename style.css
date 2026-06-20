@@ -733,6 +733,19 @@ select {
 
 .time-input-row input { flex: 1; }
 
+.date-input-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  position: relative;
+}
+.date-input-row input[type="text"] { flex: 1; }
+.date-cal-btn {
+  font-size: 1.1rem;
+  padding: 0.3rem 0.5rem;
+  flex-shrink: 0;
+}
+
 /* ============================================================
    VIEW MODAL — diary read-only display
    ============================================================ */
