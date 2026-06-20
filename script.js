@@ -456,7 +456,9 @@ function saveDiary() {
 
 /**
  * Sort key for shift-aware chronological ordering.
- * Night shift (22:00–05:59): times 22:00–23:59 get key 0–119, times 00:00–05:59 get key 120–239.
+ * Night shift can start at 18:00 or 22:00 and spans midnight.
+ * Any time >= 18:00 is treated as the first part of the shift;
+ * times 00:00–11:59 are treated as the second part (next day).
  * Morning/Evening shifts: normal HH:MM order.
  * @param {string} timeStr  HH:MM
  * @param {string} shift    'Morning'|'Evening'|'Night'
@@ -467,8 +469,10 @@ function shiftSortKey(timeStr, shift) {
   const [hh, mm] = timeStr.split(':').map(Number);
   const mins = hh * 60 + mm;
   if (shift === 'Night') {
-    // 22:00 (1320) onward = first part of shift; 00:00–05:59 = second part
-    return mins >= 22 * 60 ? mins - 22 * 60 : mins + (24 - 22) * 60;
+    // Times from 18:00 onward belong to the first part of the shift
+    // Times from 00:00–17:59 belong to the second part (next calendar day)
+    const NIGHT_START = 18 * 60; // 18:00
+    return mins >= NIGHT_START ? mins - NIGHT_START : mins + (24 * 60 - NIGHT_START);
   }
   return mins;
 }
