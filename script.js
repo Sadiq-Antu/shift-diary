@@ -312,7 +312,7 @@ function renderEvents() {
   sorted.forEach(evt => {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td class="event-time-cell">${escapeHtml(evt.time)}</td>
+      <td class="event-time-cell">${escapeHtml(formatTime24(evt.time))}</td>
       <td>${escapeHtml(evt.description)}</td>
       <td class="event-actions">
         <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
@@ -492,7 +492,7 @@ function viewArchivedDiary(id) {
         <thead><tr><th style="width:90px">Time</th><th>Event Description</th></tr></thead>
         <tbody>${sortedEvents.map(e =>
           `<tr>
-            <td class="event-time-cell">${escapeHtml(e.time)}</td>
+            <td class="event-time-cell">${escapeHtml(formatTime24(e.time))}</td>
             <td>${escapeHtml(e.description)}</td>
           </tr>`
         ).join('')}</tbody>
@@ -604,7 +604,7 @@ function printDiaryObject(diary) {
     : sortedEvents.map(e =>
         `<tr>
           <td style="width:80pt;font-weight:bold;white-space:nowrap;padding:4pt 6pt;border-bottom:1px solid #ccc">
-            ${escapeHtml(e.time)}
+            ${escapeHtml(formatTime24(e.time))}
           </td>
           <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtml(e.description)}</td>
         </tr>`
@@ -806,6 +806,10 @@ function printDiaryObject(diary) {
       </thead>
       <tbody>${eventsRows}</tbody>
     </table>
+    <div style="margin-top:10pt;">
+      <div style="font-size:7.5pt;font-weight:bold;letter-spacing:0.1em;text-transform:uppercase;color:#888;margin-bottom:4pt;">Additional Notes (Handwritten)</div>
+      <div style="border:1px dashed #bbb;border-radius:3pt;padding:6pt 8pt;min-height:80pt;background:#fafafa;"></div>
+    </div>
   </div>
 
   <!-- Instructions -->
@@ -1020,6 +1024,17 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Format a HH:MM time string into 24-hour display format, e.g. "14:35 hrs".
+ * @param {string} timeStr — e.g. "14:35"
+ * @returns {string}       — e.g. "14:35 hrs"
+ */
+function formatTime24(timeStr) {
+  if (!timeStr) return '';
+  // timeStr is already in HH:MM (24h) from the time input — just append " hrs"
+  return timeStr + ' hrs';
 }
 
 /**
