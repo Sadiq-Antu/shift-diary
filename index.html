@@ -25,6 +25,7 @@
       <button class="nav-btn" id="nav-backup" onclick="showPage('backup')">💾 Backup</button>
     </nav>
     <div class="header-right">
+      <span id="fsa-filename-display" class="fsa-chip" onclick="fsaChangeFile()" title="Change data file"></span>
       <button class="icon-btn" id="darkModeToggle" title="Toggle Dark/Light Mode" onclick="toggleDarkMode()">🌙</button>
     </div>
   </header>
@@ -305,6 +306,28 @@
   <!-- ============================================================ -->
   <div id="toast" class="toast hidden"></div>
 
+
+  <!-- ============================================================ -->
+  <!-- FILE SYSTEM ACCESS — First-run / file-picker overlay          -->
+  <!-- ============================================================ -->
+  <div id="fsa-overlay" class="fsa-overlay hidden">
+    <div class="fsa-overlay-box" id="fsa-overlay-content">
+      <div class="fsa-icon">⚡</div>
+      <h2 class="fsa-title">Select Data File</h2>
+      <p class="fsa-desc">
+        Shift Logbook stores all data in a <strong>shiftdata.json</strong> file on your computer.<br>
+        On first run, create a new file or open an existing one.
+      </p>
+      <div class="fsa-btn-row">
+        <button class="btn btn-primary fsa-btn" onclick="fsaCreateNewFile()">📄 Create New File</button>
+        <button class="btn btn-secondary fsa-btn" onclick="fsaOpenExistingFile()">📂 Open Existing File</button>
+      </div>
+      <p class="fsa-hint">
+        Your browser will ask you to <strong>confirm write access</strong> — this is normal and required.<br>
+        The file will be updated automatically whenever you save or edit a diary.
+      </p>
+    </div>
+  </div>
 
   <script src="script.js"></script>
 </body>

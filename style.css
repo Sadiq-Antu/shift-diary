@@ -1114,3 +1114,96 @@ select {
     font-family: Arial, sans-serif !important;
   }
 }
+
+
+/* ============================================================
+   FILE SYSTEM ACCESS — Overlay & filename chip
+   ============================================================ */
+
+/* Full-screen blocking overlay shown until a data file is selected */
+.fsa-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.fsa-overlay.hidden { display: none; }
+
+.fsa-overlay-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 2.5rem 2.2rem 2rem;
+  max-width: 480px;
+  width: 90%;
+  text-align: center;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.7);
+}
+
+.fsa-icon {
+  font-size: 2.8rem;
+  margin-bottom: 0.6rem;
+}
+
+.fsa-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-label);
+  margin-bottom: 0.8rem;
+  text-transform: uppercase;
+}
+
+.fsa-desc {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: 1.4rem;
+}
+
+.fsa-btn-row {
+  display: flex;
+  gap: 0.8rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 1.2rem;
+}
+
+.fsa-btn {
+  min-width: 180px;
+  padding: 0.65rem 1.2rem;
+  font-size: 0.9rem;
+}
+
+.fsa-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+/* Small filename chip shown in the top-right header */
+.fsa-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--transition), border-color var(--transition);
+}
+.fsa-chip:hover {
+  color: var(--accent-blue);
+  border-color: var(--accent-blue);
+}

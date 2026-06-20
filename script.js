@@ -1,7 +1,9 @@
 /* ============================================================
    SHIFT LOGBOOK — script.js
    Vanilla JavaScript — No frameworks, no dependencies
-   Data stored in browser localStorage
+   Data stored in a user-selected JSON file via File System Access API.
+   shiftdata.json  →  { diaries: [...], draft: {...}|null }
+   Theme preference (dark/light) is still kept in localStorage.
    ============================================================ */
 
 'use strict';
@@ -10,9 +12,20 @@
 // CONSTANTS & STATE
 // ============================================================
 
-const STORAGE_KEY_DIARIES = 'shiftlog_diaries';   // saved/archived diaries
-const STORAGE_KEY_DRAFT   = 'shiftlog_draft';     // current unsaved draft
+// ── File System Access API state ──────────────────────────────
+/** FileSystemFileHandle for shiftdata.json; null until user picks a file */
+let fileHandle = null;
 
+/** In-memory mirror of the entire diaries array (replaces localStorage) */
+let _diariesCache = [];
+
+/** In-memory mirror of the current draft (replaces localStorage) */
+let _draftCache = null;
+
+/** True while an async file-write is already in-flight (prevents races) */
+let _writePending = false;
+
+// ── Diary editor state ────────────────────────────────────────
 /** In-memory state for the diary currently being edited */
 let currentDiary = null;   // full diary object being edited (null = new)
 let editingEventId = null; // ID of event being edited in modal (null = new)
@@ -23,12 +36,172 @@ let autoSaveTimer = null;  // debounce timer handle
 // ============================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-  loadDraft();           // restore any unsaved draft from previous session
-  renderEvents();        // paint the event table
-  renderArchive();       // populate archive list
-  updateBackupStats();   // show record counts on backup page
-  setTodayDate();        // default date field to today if blank
+  initApp();
 });
+
+/**
+ * Async startup:
+ *  1. Check File System Access API availability.
+ *  2. Try to re-use a previously granted file handle (stored in IndexedDB).
+ *  3. If none exists, show the file-picker prompt overlay.
+ *  4. Once a file handle is available, read the JSON and boot the UI.
+ */
+async function initApp() {
+  if (!('showOpenFilePicker' in window)) {
+    showFsaNotSupported();
+    return;
+  }
+  const savedHandle = await idbGetHandle();
+  if (savedHandle) {
+    const perm = await savedHandle.queryPermission({ mode: 'readwrite' });
+    if (perm === 'granted') {
+      fileHandle = savedHandle;
+      await loadFileAndBoot();
+      return;
+    }
+    const perm2 = await savedHandle.requestPermission({ mode: 'readwrite' });
+    if (perm2 === 'granted') {
+      fileHandle = savedHandle;
+      await loadFileAndBoot();
+      return;
+    }
+  }
+  showFilePickerOverlay();
+}
+
+/**
+ * Read the JSON file into memory and boot the diary UI.
+ */
+async function loadFileAndBoot() {
+  hideFilePickerOverlay();
+  try {
+    const file = await fileHandle.getFile();
+    const text = await file.text();
+    let data = {};
+    if (text.trim()) data = JSON.parse(text);
+    _diariesCache = Array.isArray(data.diaries) ? data.diaries : [];
+    _draftCache   = data.draft || null;
+  } catch (e) {
+    console.error('Failed to read data file:', e);
+    showToast('⚠️ Could not read data file. Starting fresh.', 'warn');
+    _diariesCache = [];
+    _draftCache   = null;
+  }
+  loadDraft();
+  renderEvents();
+  renderArchive();
+  updateBackupStats();
+  setTodayDate();
+  updateFileNameDisplay();
+}
+
+/** Let the user CREATE a new shiftdata.json — called from first-run overlay */
+async function fsaCreateNewFile() {
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: 'shiftdata.json',
+      types: [{ description: 'Shift Logbook Data', accept: { 'application/json': ['.json'] } }]
+    });
+    const writable = await handle.createWritable();
+    await writable.write(JSON.stringify({ diaries: [], draft: null }, null, 2));
+    await writable.close();
+    fileHandle = handle;
+    await idbSaveHandle(handle);
+    _diariesCache = [];
+    _draftCache   = null;
+    await loadFileAndBoot();
+  } catch (e) {
+    if (e.name !== 'AbortError') showToast('\u274c Could not create file: ' + e.message, 'error');
+  }
+}
+
+/** Let the user OPEN an existing shiftdata.json — called from first-run overlay */
+async function fsaOpenExistingFile() {
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{ description: 'Shift Logbook Data', accept: { 'application/json': ['.json'] } }],
+      multiple: false
+    });
+    fileHandle = handle;
+    await idbSaveHandle(handle);
+    await loadFileAndBoot();
+  } catch (e) {
+    if (e.name !== 'AbortError') showToast('\u274c Could not open file: ' + e.message, 'error');
+  }
+}
+
+/** Forget current handle — prompt user to pick a new file on next load */
+async function fsaChangeFile() {
+  if (!confirmAction('Change data file? The app will reload and prompt you to select or create a new data file.')) return;
+  await idbClearHandle();
+  fileHandle = null;
+  location.reload();
+}
+
+/** Update the small filename chip in the header */
+function updateFileNameDisplay() {
+  const el = document.getElementById('fsa-filename-display');
+  if (el && fileHandle) {
+    el.textContent = '\ud83d\udcc2 ' + fileHandle.name;
+    el.title = 'Data file: ' + fileHandle.name + '  — click to change';
+  }
+}
+
+// ── First-run overlay helpers ─────────────────────────────────
+
+function showFilePickerOverlay() {
+  document.getElementById('fsa-overlay').classList.remove('hidden');
+}
+function hideFilePickerOverlay() {
+  document.getElementById('fsa-overlay').classList.add('hidden');
+}
+function showFsaNotSupported() {
+  document.getElementById('fsa-overlay').classList.remove('hidden');
+  document.getElementById('fsa-overlay-content').innerHTML = `
+    <div class="fsa-icon">\u26a0\ufe0f</div>
+    <h2 class="fsa-title">Browser Not Supported</h2>
+    <p class="fsa-desc">The <strong>File System Access API</strong> requires
+    <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> v86+.
+    Please open this app in a supported browser.</p>`;
+}
+
+// ── IndexedDB helpers — persist the FileSystemFileHandle across sessions ─────
+
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('ShiftLogbookFSA', 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore('handles');
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+async function idbSaveHandle(handle) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readwrite');
+    tx.objectStore('handles').put(handle, 'dataFile');
+    tx.oncomplete = resolve;
+    tx.onerror    = e => reject(e.target.error);
+  });
+}
+async function idbGetHandle() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readonly');
+    const req = tx.objectStore('handles').get('dataFile');
+    req.onsuccess = e => resolve(e.target.result || null);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+async function idbClearHandle() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readwrite');
+    tx.objectStore('handles').delete('dataFile');
+    tx.oncomplete = resolve;
+    tx.onerror    = e => reject(e.target.error);
+  });
+}
 
 /** Set the date field to today's date if it's currently empty */
 function setTodayDate() {
@@ -116,43 +289,63 @@ function toggleDarkMode() {
 })();
 
 // ============================================================
-// LOCAL STORAGE HELPERS
+// FILE STORAGE HELPERS  (replaces localStorage for diary data)
 // ============================================================
 
-/** Load all saved diaries from localStorage */
+/**
+ * Return the in-memory diaries array.
+ * This is a synchronous read from the in-memory cache.
+ */
 function loadDiaries() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_DIARIES);
-    return raw ? JSON.parse(raw) : [];
-  } catch (e) {
-    console.error('Failed to load diaries:', e);
-    return [];
-  }
+  return _diariesCache;
 }
 
-/** Persist all diaries array to localStorage */
+/**
+ * Persist the diaries array to the in-memory cache AND write the JSON file.
+ * @param {Array} diaries
+ */
 function saveDiaries(diaries) {
-  localStorage.setItem(STORAGE_KEY_DIARIES, JSON.stringify(diaries));
+  _diariesCache = diaries;
+  writeDataFile();
 }
 
-/** Load draft diary from localStorage */
+/** Return the current draft from the in-memory cache */
 function loadDraftData() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_DRAFT);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
+  return _draftCache;
 }
 
-/** Persist draft to localStorage */
+/** Persist the draft to the in-memory cache AND write the JSON file */
 function saveDraftData(draft) {
-  localStorage.setItem(STORAGE_KEY_DRAFT, JSON.stringify(draft));
+  _draftCache = draft;
+  writeDataFile();
 }
 
-/** Clear saved draft */
+/** Clear the in-memory draft AND write the JSON file */
 function clearDraft() {
-  localStorage.removeItem(STORAGE_KEY_DRAFT);
+  _draftCache = null;
+  writeDataFile();
+}
+
+/**
+ * Write the full data payload { diaries, draft } to shiftdata.json.
+ * Uses a simple lock flag to prevent concurrent writes.
+ */
+function writeDataFile() {
+  if (!fileHandle) return;            // no file selected yet — silently skip
+  if (_writePending) {
+    // Schedule another write once the current one finishes
+    setTimeout(writeDataFile, 150);
+    return;
+  }
+  _writePending = true;
+  const payload = JSON.stringify({ diaries: _diariesCache, draft: _draftCache }, null, 2);
+  fileHandle.createWritable()
+    .then(writable => writable.write(payload).then(() => writable.close()))
+    .catch(err => {
+      console.error('File write failed:', err);
+      showToast('\u26a0\ufe0f File write failed: ' + err.message, 'error');
+    })
+    .finally(() => { _writePending = false; });
 }
 
 // ============================================================
@@ -517,7 +710,7 @@ function renderEvents() {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td class="event-time-cell">${escapeHtml(formatTime24(evt.time))}</td>
-      <td>${escapeHtmlNl(evt.description)}</td>
+      <td>${escapeHtml(evt.description)}</td>
       <td class="event-actions">
         ${isLocked ? '' : `
           <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
@@ -862,7 +1055,7 @@ function printDiaryObject(diary) {
           <td style="width:80pt;font-weight:bold;white-space:nowrap;padding:4pt 6pt;border-bottom:1px solid #ccc">
             ${escapeHtml(formatTime24(e.time))}
           </td>
-          <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtmlNl(e.description)}</td>
+          <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtml(e.description)}</td>
         </tr>`
       ).join('');
 
@@ -1338,15 +1531,6 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-/**
- * Escape HTML and convert newlines to <br> tags, preserving line breaks in display.
- * @param {string} str
- * @returns {string}
- */
-function escapeHtmlNl(str) {
-  return escapeHtml(str).replace(/\n/g, '<br>');
 }
 
 /**
