@@ -312,20 +312,7 @@
   <!-- ============================================================ -->
   <div id="fsa-overlay" class="fsa-overlay hidden">
     <div class="fsa-overlay-box" id="fsa-overlay-content">
-      <div class="fsa-icon">⚡</div>
-      <h2 class="fsa-title">Select Data File</h2>
-      <p class="fsa-desc">
-        Shift Logbook stores all data in a <strong>shiftdata.json</strong> file on your computer.<br>
-        On first run, create a new file or open an existing one.
-      </p>
-      <div class="fsa-btn-row">
-        <button class="btn btn-primary fsa-btn" onclick="fsaCreateNewFile()">📄 Create New File</button>
-        <button class="btn btn-secondary fsa-btn" onclick="fsaOpenExistingFile()">📂 Open Existing File</button>
-      </div>
-      <p class="fsa-hint">
-        Your browser will ask you to <strong>confirm write access</strong> — this is normal and required.<br>
-        The file will be updated automatically whenever you save or edit a diary.
-      </p>
+      <!-- Content is rendered dynamically by showFilePickerOverlay() in script.js -->
     </div>
   </div>
 

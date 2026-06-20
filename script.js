@@ -51,22 +51,12 @@ async function initApp() {
     showFsaNotSupported();
     return;
   }
+  // Always show the file-picker overlay on startup.
+  // If a previous handle exists in IndexedDB we surface a "Reopen" button.
+  // requestPermission() only works inside a user gesture (button click),
+  // so we never call it silently here — we let the overlay buttons do it.
   const savedHandle = await idbGetHandle();
-  if (savedHandle) {
-    const perm = await savedHandle.queryPermission({ mode: 'readwrite' });
-    if (perm === 'granted') {
-      fileHandle = savedHandle;
-      await loadFileAndBoot();
-      return;
-    }
-    const perm2 = await savedHandle.requestPermission({ mode: 'readwrite' });
-    if (perm2 === 'granted') {
-      fileHandle = savedHandle;
-      await loadFileAndBoot();
-      return;
-    }
-  }
-  showFilePickerOverlay();
+  showFilePickerOverlay(savedHandle);
 }
 
 /**
@@ -147,22 +137,95 @@ function updateFileNameDisplay() {
   }
 }
 
-// ── First-run overlay helpers ─────────────────────────────────
+// ── File-picker overlay helpers ──────────────────────────────
 
-function showFilePickerOverlay() {
+/**
+ * Show the file-picker overlay.
+ * @param {FileSystemFileHandle|null} savedHandle  — handle from IndexedDB, if any
+ */
+function showFilePickerOverlay(savedHandle) {
+  const box = document.getElementById('fsa-overlay-content');
+
+  if (savedHandle) {
+    // Previously used file is known — offer to reopen it (requires a click = user gesture)
+    box.innerHTML = `
+      <div class="fsa-icon">⚡</div>
+      <h2 class="fsa-title">Select Data File</h2>
+      <p class="fsa-desc">
+        Reopen the last used file, or choose a different one.
+      </p>
+      <div class="fsa-btn-row">
+        <button class="btn btn-primary fsa-btn" id="fsa-reopen-btn">
+          📂 Reopen &ldquo;${escapeHtml(savedHandle.name)}&rdquo;
+        </button>
+      </div>
+      <div class="fsa-divider">— or —</div>
+      <div class="fsa-btn-row">
+        <button class="btn btn-secondary fsa-btn" onclick="fsaCreateNewFile()">📄 Create New File</button>
+        <button class="btn btn-secondary fsa-btn" onclick="fsaOpenExistingFile()">📂 Open Different File</button>
+      </div>
+      <p class="fsa-hint">
+        Your browser will ask you to <strong>confirm access</strong> — this is normal and required.
+      </p>`;
+    // Wire up reopen button — must be a direct click handler (user gesture required)
+    document.getElementById('fsa-reopen-btn').addEventListener('click', () => fsaReopenFile(savedHandle));
+  } else {
+    // No previous file — first run
+    box.innerHTML = `
+      <div class="fsa-icon">⚡</div>
+      <h2 class="fsa-title">Select Data File</h2>
+      <p class="fsa-desc">
+        Shift Logbook stores all data in a <strong>shiftdata.json</strong> file on your computer.<br>
+        Create a new file for first-time setup, or open an existing one to restore your data.
+      </p>
+      <div class="fsa-btn-row">
+        <button class="btn btn-primary fsa-btn" onclick="fsaCreateNewFile()">📄 Create New File</button>
+        <button class="btn btn-secondary fsa-btn" onclick="fsaOpenExistingFile()">📂 Open Existing File</button>
+      </div>
+      <p class="fsa-hint">
+        Your browser will ask you to <strong>confirm write access</strong> — this is normal and required.<br>
+        The file will be updated automatically whenever you save or edit a diary.
+      </p>`;
+  }
+
   document.getElementById('fsa-overlay').classList.remove('hidden');
 }
+
 function hideFilePickerOverlay() {
   document.getElementById('fsa-overlay').classList.add('hidden');
 }
+
 function showFsaNotSupported() {
-  document.getElementById('fsa-overlay').classList.remove('hidden');
-  document.getElementById('fsa-overlay-content').innerHTML = `
-    <div class="fsa-icon">\u26a0\ufe0f</div>
+  const box = document.getElementById('fsa-overlay-content');
+  box.innerHTML = `
+    <div class="fsa-icon">⚠️</div>
     <h2 class="fsa-title">Browser Not Supported</h2>
     <p class="fsa-desc">The <strong>File System Access API</strong> requires
     <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> v86+.
     Please open this app in a supported browser.</p>`;
+  document.getElementById('fsa-overlay').classList.remove('hidden');
+}
+
+/**
+ * Reopen a previously used file handle.
+ * Must be called from a button click (user gesture) so requestPermission works.
+ * @param {FileSystemFileHandle} savedHandle
+ */
+async function fsaReopenFile(savedHandle) {
+  try {
+    const perm = await savedHandle.requestPermission({ mode: 'readwrite' });
+    if (perm === 'granted') {
+      fileHandle = savedHandle;
+      await idbSaveHandle(savedHandle); // refresh stored handle
+      await loadFileAndBoot();
+    } else {
+      // User denied — fall back to open picker so they can choose manually
+      showToast('⚠️ Permission denied. Please select the file manually.', 'warn');
+      await fsaOpenExistingFile();
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') showToast('❌ Could not reopen file: ' + e.message, 'error');
+  }
 }
 
 // ── IndexedDB helpers — persist the FileSystemFileHandle across sessions ─────
