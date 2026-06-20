@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shift Logbook</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dark">
+
+  <!-- ===== TOP NAVIGATION BAR ===== -->
+  <header id="app-header">
+    <div class="header-left">
+      <div class="logo-block">
+        <span class="logo-icon">⚡</span>
+        <div>
+          <div class="logo-title">SHIFT LOGBOOK</div>
+          <div class="logo-sub">Operations Diary System</div>
+        </div>
+      </div>
+    </div>
+    <nav class="header-nav">
+      <button class="nav-btn active" id="nav-diary" onclick="showPage('diary')">📋 Diary</button>
+      <button class="nav-btn" id="nav-archive" onclick="showPage('archive')">🗂 Archive</button>
+      <button class="nav-btn" id="nav-backup" onclick="showPage('backup')">💾 Backup</button>
+    </nav>
+    <div class="header-right">
+      <button class="icon-btn" id="darkModeToggle" title="Toggle Dark/Light Mode" onclick="toggleDarkMode()">🌙</button>
+    </div>
+  </header>
+
+  <!-- ===== MAIN CONTENT AREA ===== -->
+  <main id="app-main">
+
+    <!-- ============================================================ -->
+    <!-- PAGE: DIARY (Create / Edit current shift diary)              -->
+    <!-- ============================================================ -->
+    <div id="page-diary" class="page active">
+
+      <div class="page-title-bar">
+        <h1 class="page-title">Current Shift Diary</h1>
+        <div class="title-actions">
+          <button class="btn btn-secondary" onclick="newDiary()" title="Start a new blank diary">＋ New Diary</button>
+          <button class="btn btn-primary" onclick="saveDiary()" title="Save diary to archive">💾 Save Diary</button>
+          <button class="btn btn-accent" onclick="printDiary()" title="Print diary">🖨 Print</button>
+        </div>
+      </div>
+
+      <!-- Diary Header Fields -->
+      <section class="card" id="diary-header-card">
+        <div class="card-title">📝 Shift Information</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="diary-date">Date</label>
+            <input type="date" id="diary-date" oninput="autoSaveDraft()" />
+          </div>
+          <div class="form-group">
+            <label for="diary-shift">Shift</label>
+            <select id="diary-shift" oninput="autoSaveDraft()">
+              <option value="">-- Select --</option>
+              <option value="A">Shift A</option>
+              <option value="B">Shift B</option>
+              <option value="C">Shift C</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="diary-engineer">Shift Engineer</label>
+            <input type="text" id="diary-engineer" placeholder="Full name" oninput="autoSaveDraft()" />
+          </div>
+          <div class="form-group">
+            <label for="diary-operators">Operator Name(s)</label>
+            <input type="text" id="diary-operators" placeholder="Names separated by commas" oninput="autoSaveDraft()" />
+          </div>
+        </div>
+        <div class="form-group full-width">
+          <label for="diary-status">Receiving Status / Handover Condition</label>
+          <textarea id="diary-status" rows="5" placeholder="Describe the plant / unit status at start of shift. Include any running conditions, abnormalities, or ongoing work inherited from previous shift..." oninput="autoSaveDraft()"></textarea>
+        </div>
+      </section>
+
+      <!-- Event Log -->
+      <section class="card" id="diary-events-card">
+        <div class="card-title-row">
+          <div class="card-title">📟 Shift Event Log</div>
+          <button class="btn btn-sm btn-primary" onclick="openAddEventModal()">＋ Add Event</button>
+        </div>
+
+        <div id="events-empty" class="empty-state">
+          <span class="empty-icon">📭</span>
+          <p>No events logged yet. Click <strong>+ Add Event</strong> to record the first entry.</p>
+        </div>
+
+        <table id="events-table" class="events-table hidden">
+          <thead>
+            <tr>
+              <th style="width:90px">Time</th>
+              <th>Event Description</th>
+              <th style="width:90px">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="events-tbody"></tbody>
+        </table>
+      </section>
+
+      <!-- Next Shift Instructions -->
+      <section class="card" id="diary-instructions-card">
+        <div class="card-title">📌 Instructions for Next Shift</div>
+        <textarea id="diary-instructions" rows="7" placeholder="List pending work, unresolved issues, important reminders, and any special instructions for the incoming shift team..." oninput="autoSaveDraft()"></textarea>
+      </section>
+
+      <!-- Auto-save indicator -->
+      <div id="autosave-indicator" class="autosave-bar hidden">
+        <span id="autosave-msg">✅ Draft auto-saved</span>
+      </div>
+
+    </div><!-- /page-diary -->
+
+
+    <!-- ============================================================ -->
+    <!-- PAGE: ARCHIVE                                                 -->
+    <!-- ============================================================ -->
+    <div id="page-archive" class="page">
+
+      <div class="page-title-bar">
+        <h1 class="page-title">Diary Archive</h1>
+        <div class="title-actions">
+          <input type="text" id="archive-search" placeholder="🔍  Search by date, shift, name..." oninput="renderArchive()" />
+        </div>
+      </div>
+
+      <div id="archive-empty" class="empty-state">
+        <span class="empty-icon">🗄</span>
+        <p>No saved diaries yet. Complete a shift diary and click <strong>Save Diary</strong>.</p>
+      </div>
+
+      <div id="archive-list"></div>
+
+    </div><!-- /page-archive -->
+
+
+    <!-- ============================================================ -->
+    <!-- PAGE: BACKUP                                                  -->
+    <!-- ============================================================ -->
+    <div id="page-backup" class="page">
+
+      <div class="page-title-bar">
+        <h1 class="page-title">Data Backup & Restore</h1>
+      </div>
+
+      <div class="backup-grid">
+
+        <div class="card backup-card">
+          <div class="backup-icon">⬇️</div>
+          <h2 class="backup-heading">Export Backup</h2>
+          <p class="backup-desc">Download all shift diary records as a single JSON file. Store this file safely on a USB drive, network share, or email it to yourself. Use it to restore data if the browser cache is cleared.</p>
+          <div class="backup-stats" id="backup-stats">Loading…</div>
+          <button class="btn btn-primary btn-full" onclick="exportBackup()">⬇️ Export All Data</button>
+        </div>
+
+        <div class="card backup-card">
+          <div class="backup-icon">⬆️</div>
+          <h2 class="backup-heading">Import Backup</h2>
+          <p class="backup-desc">Restore from a previously exported JSON backup file. You can choose to <strong>merge</strong> imported records with existing ones (no data loss) or <strong>replace</strong> all data with the backup.</p>
+          <div class="import-options">
+            <label class="radio-label"><input type="radio" name="import-mode" value="merge" checked /> Merge (safe — keeps existing records)</label>
+            <label class="radio-label"><input type="radio" name="import-mode" value="replace" /> Replace (overwrites all existing data)</label>
+          </div>
+          <button class="btn btn-secondary btn-full" onclick="triggerImport()">⬆️ Import Backup File</button>
+          <input type="file" id="import-file-input" accept=".json" style="display:none" onchange="importBackup(event)" />
+        </div>
+
+      </div>
+
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">⚠️ Important Notes</div>
+        <ul class="info-list">
+          <li>Browser localStorage can be cleared by clearing browser history or cache. <strong>Export a backup regularly.</strong></li>
+          <li>Each export file is a complete snapshot of all diary records at that point in time.</li>
+          <li>Merge mode adds imported records that don't already exist (matched by ID). Safe to use for incremental restores.</li>
+          <li>Replace mode deletes all current records and loads from the backup file. Use with caution.</li>
+          <li>Keep backup files named with the export date for easy identification.</li>
+        </ul>
+      </div>
+
+    </div><!-- /page-backup -->
+
+  </main><!-- /app-main -->
+
+
+  <!-- ============================================================ -->
+  <!-- MODAL: Add / Edit Event                                       -->
+  <!-- ============================================================ -->
+  <div id="event-modal" class="modal-overlay hidden" onclick="closeModalOnOverlay(event)">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modal-title">Add Event</h2>
+        <button class="icon-btn" onclick="closeEventModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="event-time">Time</label>
+          <div class="time-input-row">
+            <input type="time" id="event-time" />
+            <button class="btn btn-sm btn-secondary" onclick="setNowTime()" title="Use current time">⏱ Now</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="event-desc">Event Description</label>
+          <textarea id="event-desc" rows="5" placeholder="Describe the event in detail..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeEventModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveEvent()">Save Event</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ============================================================ -->
+  <!-- MODAL: View archived diary                                    -->
+  <!-- ============================================================ -->
+  <div id="view-modal" class="modal-overlay hidden" onclick="closeModalOnOverlay(event)">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-header">
+        <h2 id="view-modal-title">Diary Details</h2>
+        <div style="display:flex;gap:0.5rem;align-items:center">
+          <button class="btn btn-sm btn-accent" id="view-print-btn">🖨 Print</button>
+          <button class="icon-btn" onclick="closeViewModal()">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="view-modal-body"></div>
+    </div>
+  </div>
+
+
+  <!-- ============================================================ -->
+  <!-- TOAST NOTIFICATION                                            -->
+  <!-- ============================================================ -->
+  <div id="toast" class="toast hidden"></div>
+
+
+  <script src="script.js"></script>
+</body>
+</html>

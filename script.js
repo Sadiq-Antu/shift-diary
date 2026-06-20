@@ -1,0 +1,1057 @@
+/* ============================================================
+   SHIFT LOGBOOK — script.js
+   Vanilla JavaScript — No frameworks, no dependencies
+   Data stored in browser localStorage
+   ============================================================ */
+
+'use strict';
+
+// ============================================================
+// CONSTANTS & STATE
+// ============================================================
+
+const STORAGE_KEY_DIARIES = 'shiftlog_diaries';   // saved/archived diaries
+const STORAGE_KEY_DRAFT   = 'shiftlog_draft';     // current unsaved draft
+
+/** In-memory state for the diary currently being edited */
+let currentDiary = null;   // full diary object being edited (null = new)
+let editingEventId = null; // ID of event being edited in modal (null = new)
+let autoSaveTimer = null;  // debounce timer handle
+
+// ============================================================
+// INITIALISATION
+// ============================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadDraft();           // restore any unsaved draft from previous session
+  renderEvents();        // paint the event table
+  renderArchive();       // populate archive list
+  updateBackupStats();   // show record counts on backup page
+  setTodayDate();        // default date field to today if blank
+});
+
+/** Set the date field to today's date if it's currently empty */
+function setTodayDate() {
+  const field = document.getElementById('diary-date');
+  if (!field.value) {
+    field.value = todayString();
+  }
+}
+
+/** Returns today as YYYY-MM-DD */
+function todayString() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+
+function showPage(name) {
+  // Deactivate all pages
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+
+  // Activate selected page
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+
+  // Refresh archive data when switching to archive tab
+  if (name === 'archive') renderArchive();
+  if (name === 'backup') updateBackupStats();
+}
+
+// ============================================================
+// DARK / LIGHT MODE
+// ============================================================
+
+function toggleDarkMode() {
+  const body = document.body;
+  const btn  = document.getElementById('darkModeToggle');
+  if (body.classList.contains('dark')) {
+    body.classList.replace('dark', 'light');
+    btn.textContent = '☀️';
+    localStorage.setItem('shiftlog_theme', 'light');
+  } else {
+    body.classList.replace('light', 'dark');
+    btn.textContent = '🌙';
+    localStorage.setItem('shiftlog_theme', 'dark');
+  }
+}
+
+// Restore saved theme preference on load
+(function applyTheme() {
+  const saved = localStorage.getItem('shiftlog_theme');
+  if (saved === 'light') {
+    document.body.classList.replace('dark', 'light');
+    const btn = document.getElementById('darkModeToggle');
+    if (btn) btn.textContent = '☀️';
+  }
+})();
+
+// ============================================================
+// LOCAL STORAGE HELPERS
+// ============================================================
+
+/** Load all saved diaries from localStorage */
+function loadDiaries() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_DIARIES);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    console.error('Failed to load diaries:', e);
+    return [];
+  }
+}
+
+/** Persist all diaries array to localStorage */
+function saveDiaries(diaries) {
+  localStorage.setItem(STORAGE_KEY_DIARIES, JSON.stringify(diaries));
+}
+
+/** Load draft diary from localStorage */
+function loadDraftData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_DRAFT);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Persist draft to localStorage */
+function saveDraftData(draft) {
+  localStorage.setItem(STORAGE_KEY_DRAFT, JSON.stringify(draft));
+}
+
+/** Clear saved draft */
+function clearDraft() {
+  localStorage.removeItem(STORAGE_KEY_DRAFT);
+}
+
+// ============================================================
+// DRAFT — load & auto-save
+// ============================================================
+
+/**
+ * Read a previously saved draft from localStorage and populate the form.
+ * This runs on page load.
+ */
+function loadDraft() {
+  const draft = loadDraftData();
+  if (draft) {
+    currentDiary = draft;
+    populateFormFromDiary(draft);
+  } else {
+    // Start fresh
+    currentDiary = createBlankDiary();
+  }
+}
+
+/**
+ * Called on any input change in the diary form.
+ * Debounces for 600ms then persists the draft.
+ */
+function autoSaveDraft() {
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    collectFormIntoDiary();
+    saveDraftData(currentDiary);
+    showAutosaveIndicator();
+  }, 600);
+}
+
+function showAutosaveIndicator() {
+  const bar = document.getElementById('autosave-indicator');
+  bar.classList.remove('hidden');
+  clearTimeout(bar._hideTimer);
+  bar._hideTimer = setTimeout(() => bar.classList.add('hidden'), 2500);
+}
+
+// ============================================================
+// DIARY OBJECT STRUCTURE
+// ============================================================
+
+/**
+ * Create a new blank diary object.
+ * @returns {Object} diary
+ */
+function createBlankDiary() {
+  return {
+    id:           generateId(),
+    createdAt:    new Date().toISOString(),
+    updatedAt:    new Date().toISOString(),
+    date:         '',
+    shift:        '',
+    engineer:     '',
+    operators:    '',
+    status:       '',
+    events:       [],   // array of { id, time, description }
+    instructions: ''
+  };
+}
+
+/** Generate a short unique ID */
+function generateId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// ============================================================
+// FORM ↔ DIARY SYNC
+// ============================================================
+
+/** Read form fields and write values into currentDiary */
+function collectFormIntoDiary() {
+  currentDiary.date         = document.getElementById('diary-date').value;
+  currentDiary.shift        = document.getElementById('diary-shift').value;
+  currentDiary.engineer     = document.getElementById('diary-engineer').value.trim();
+  currentDiary.operators    = document.getElementById('diary-operators').value.trim();
+  currentDiary.status       = document.getElementById('diary-status').value;
+  currentDiary.instructions = document.getElementById('diary-instructions').value;
+  currentDiary.updatedAt    = new Date().toISOString();
+}
+
+/** Write diary values into the form fields */
+function populateFormFromDiary(diary) {
+  document.getElementById('diary-date').value         = diary.date        || '';
+  document.getElementById('diary-shift').value        = diary.shift       || '';
+  document.getElementById('diary-engineer').value     = diary.engineer    || '';
+  document.getElementById('diary-operators').value    = diary.operators   || '';
+  document.getElementById('diary-status').value       = diary.status      || '';
+  document.getElementById('diary-instructions').value = diary.instructions|| '';
+}
+
+// ============================================================
+// NEW DIARY
+// ============================================================
+
+/**
+ * Clear the form and start a fresh diary.
+ * Asks for confirmation if there's unsaved content.
+ */
+function newDiary() {
+  if (!confirmAction('Start a new blank diary? Any unsaved changes will be lost.')) return;
+  clearDraft();
+  currentDiary = createBlankDiary();
+  populateFormFromDiary(currentDiary);
+  setTodayDate();
+  renderEvents();
+  showToast('New diary started.');
+}
+
+// ============================================================
+// SAVE DIARY TO ARCHIVE
+// ============================================================
+
+/**
+ * Validate and save the current diary to the archive.
+ * Then clear the draft and start a new blank diary.
+ */
+function saveDiary() {
+  collectFormIntoDiary();
+
+  // Basic validation
+  if (!currentDiary.date) {
+    showToast('Please enter a date before saving.', 'warn');
+    document.getElementById('diary-date').focus();
+    return;
+  }
+  if (!currentDiary.shift) {
+    showToast('Please select a shift (A, B, or C) before saving.', 'warn');
+    document.getElementById('diary-shift').focus();
+    return;
+  }
+
+  const diaries = loadDiaries();
+
+  // Check if we're updating an existing saved diary
+  const existingIdx = diaries.findIndex(d => d.id === currentDiary.id);
+  if (existingIdx >= 0) {
+    diaries[existingIdx] = currentDiary;
+  } else {
+    diaries.push(currentDiary);
+  }
+
+  saveDiaries(diaries);
+  clearDraft();
+
+  showToast('✅ Diary saved to archive.');
+  renderArchive();
+  updateBackupStats();
+
+  // Start a fresh diary after saving
+  currentDiary = createBlankDiary();
+  populateFormFromDiary(currentDiary);
+  setTodayDate();
+  renderEvents();
+}
+
+// ============================================================
+// EVENT MANAGEMENT
+// ============================================================
+
+/**
+ * Render the events table from currentDiary.events.
+ * Events are always sorted chronologically by time.
+ */
+function renderEvents() {
+  const tbody     = document.getElementById('events-tbody');
+  const table     = document.getElementById('events-table');
+  const emptyMsg  = document.getElementById('events-empty');
+
+  if (!currentDiary || !currentDiary.events || currentDiary.events.length === 0) {
+    table.classList.add('hidden');
+    emptyMsg.classList.remove('hidden');
+    return;
+  }
+
+  // Sort events by time (HH:MM string comparison works for 24h format)
+  const sorted = [...currentDiary.events].sort((a, b) => a.time.localeCompare(b.time));
+
+  tbody.innerHTML = '';
+  sorted.forEach(evt => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="event-time-cell">${escapeHtml(evt.time)}</td>
+      <td>${escapeHtml(evt.description)}</td>
+      <td class="event-actions">
+        <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
+        <button class="btn btn-sm btn-danger"    onclick="deleteEvent('${evt.id}')"          title="Delete">🗑</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  table.classList.remove('hidden');
+  emptyMsg.classList.add('hidden');
+}
+
+/** Open the Add Event modal */
+function openAddEventModal() {
+  editingEventId = null;
+  document.getElementById('modal-title').textContent = 'Add Event';
+  document.getElementById('event-time').value  = '';
+  document.getElementById('event-desc').value  = '';
+  document.getElementById('event-modal').classList.remove('hidden');
+  // Default to current time
+  setNowTime();
+  setTimeout(() => document.getElementById('event-desc').focus(), 50);
+}
+
+/** Open the Edit Event modal for an existing event */
+function openEditEventModal(id) {
+  const evt = currentDiary.events.find(e => e.id === id);
+  if (!evt) return;
+  editingEventId = id;
+  document.getElementById('modal-title').textContent = 'Edit Event';
+  document.getElementById('event-time').value  = evt.time;
+  document.getElementById('event-desc').value  = evt.description;
+  document.getElementById('event-modal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('event-desc').focus(), 50);
+}
+
+/** Save event from modal (add or update) */
+function saveEvent() {
+  const time = document.getElementById('event-time').value.trim();
+  const desc = document.getElementById('event-desc').value.trim();
+
+  if (!time) {
+    showToast('Please enter a time for the event.', 'warn');
+    document.getElementById('event-time').focus();
+    return;
+  }
+  if (!desc) {
+    showToast('Please enter a description for the event.', 'warn');
+    document.getElementById('event-desc').focus();
+    return;
+  }
+
+  if (editingEventId) {
+    // Update existing event
+    const evt = currentDiary.events.find(e => e.id === editingEventId);
+    if (evt) {
+      evt.time        = time;
+      evt.description = desc;
+    }
+  } else {
+    // Add new event
+    currentDiary.events.push({
+      id:          generateId(),
+      time:        time,
+      description: desc
+    });
+  }
+
+  closeEventModal();
+  renderEvents();
+  autoSaveDraft();
+}
+
+/** Delete an event (with confirmation) */
+function deleteEvent(id) {
+  if (!confirmAction('Delete this event entry?')) return;
+  currentDiary.events = currentDiary.events.filter(e => e.id !== id);
+  renderEvents();
+  autoSaveDraft();
+  showToast('Event deleted.');
+}
+
+/** Set the time field in the event modal to the current time */
+function setNowTime() {
+  const now  = new Date();
+  const hh   = String(now.getHours()).padStart(2, '0');
+  const mm   = String(now.getMinutes()).padStart(2, '0');
+  document.getElementById('event-time').value = `${hh}:${mm}`;
+}
+
+function closeEventModal() {
+  document.getElementById('event-modal').classList.add('hidden');
+  editingEventId = null;
+}
+
+// ============================================================
+// ARCHIVE PAGE
+// ============================================================
+
+/**
+ * Render the archive list.
+ * Filtered by the search box if it has content.
+ */
+function renderArchive() {
+  const diaries    = loadDiaries();
+  const searchVal  = (document.getElementById('archive-search')?.value || '').toLowerCase().trim();
+  const container  = document.getElementById('archive-list');
+  const emptyMsg   = document.getElementById('archive-empty');
+
+  // Filter
+  let filtered = diaries;
+  if (searchVal) {
+    filtered = diaries.filter(d =>
+      (d.date       || '').includes(searchVal) ||
+      (d.shift      || '').toLowerCase().includes(searchVal) ||
+      (d.engineer   || '').toLowerCase().includes(searchVal) ||
+      (d.operators  || '').toLowerCase().includes(searchVal)
+    );
+  }
+
+  // Sort by date descending (most recent first)
+  filtered.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+  container.innerHTML = '';
+
+  if (filtered.length === 0) {
+    emptyMsg.classList.remove('hidden');
+    return;
+  }
+
+  emptyMsg.classList.add('hidden');
+
+  filtered.forEach(diary => {
+    const div = document.createElement('div');
+    div.className = 'archive-item';
+
+    const badgeClass = diary.shift ? `shift-badge shift-badge-${diary.shift}` : 'shift-badge';
+    const eventCount = diary.events ? diary.events.length : 0;
+    const displayDate = diary.date ? formatDateDisplay(diary.date) : 'No date';
+
+    div.innerHTML = `
+      <div class="archive-item-info">
+        <div class="archive-item-date">
+          ${escapeHtml(displayDate)}
+          <span class="${badgeClass}">SHIFT ${escapeHtml(diary.shift || '?')}</span>
+        </div>
+        <div class="archive-item-meta">
+          <strong>${escapeHtml(diary.engineer || 'Unknown Engineer')}</strong>
+          &nbsp;·&nbsp;
+          Operators: ${escapeHtml(diary.operators || 'N/A')}
+          &nbsp;·&nbsp;
+          ${eventCount} event${eventCount !== 1 ? 's' : ''}
+        </div>
+      </div>
+      <div class="archive-item-actions">
+        <button class="btn btn-sm btn-secondary" onclick="viewArchivedDiary('${diary.id}')">👁 View</button>
+        <button class="btn btn-sm btn-accent"    onclick="loadArchivedDiaryForEdit('${diary.id}')">✏️ Edit</button>
+        <button class="btn btn-sm btn-accent"    onclick="printArchivedDiary('${diary.id}')">🖨 Print</button>
+        <button class="btn btn-sm btn-danger"    onclick="deleteArchivedDiary('${diary.id}')">🗑 Delete</button>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+}
+
+/** Open the view modal for an archived diary */
+function viewArchivedDiary(id) {
+  const diary = loadDiaries().find(d => d.id === id);
+  if (!diary) return;
+
+  const sortedEvents = [...(diary.events || [])].sort((a,b) => a.time.localeCompare(b.time));
+
+  const eventsHtml = sortedEvents.length === 0
+    ? '<p style="color:var(--text-muted);font-size:0.88rem">No events recorded.</p>'
+    : `<table class="events-table">
+        <thead><tr><th style="width:90px">Time</th><th>Event Description</th></tr></thead>
+        <tbody>${sortedEvents.map(e =>
+          `<tr>
+            <td class="event-time-cell">${escapeHtml(e.time)}</td>
+            <td>${escapeHtml(e.description)}</td>
+          </tr>`
+        ).join('')}</tbody>
+      </table>`;
+
+  document.getElementById('view-modal-title').textContent =
+    `${formatDateDisplay(diary.date)} — Shift ${diary.shift || '?'}`;
+
+  document.getElementById('view-modal-body').innerHTML = `
+    <div class="view-section">
+      <div class="view-section-title">Shift Information</div>
+      <div class="view-grid">
+        <div class="view-field">
+          <div class="view-field-label">Date</div>
+          <div class="view-field-value">${escapeHtml(formatDateDisplay(diary.date))}</div>
+        </div>
+        <div class="view-field">
+          <div class="view-field-label">Shift</div>
+          <div class="view-field-value">Shift ${escapeHtml(diary.shift || 'N/A')}</div>
+        </div>
+        <div class="view-field">
+          <div class="view-field-label">Shift Engineer</div>
+          <div class="view-field-value">${escapeHtml(diary.engineer || 'N/A')}</div>
+        </div>
+        <div class="view-field">
+          <div class="view-field-label">Operators</div>
+          <div class="view-field-value">${escapeHtml(diary.operators || 'N/A')}</div>
+        </div>
+      </div>
+    </div>
+    <div class="view-section">
+      <div class="view-section-title">Receiving Status</div>
+      <div class="view-text-block">${escapeHtml(diary.status || '(none)')}</div>
+    </div>
+    <div class="view-section">
+      <div class="view-section-title">Shift Event Log (${sortedEvents.length} entries)</div>
+      ${eventsHtml}
+    </div>
+    <div class="view-section">
+      <div class="view-section-title">Instructions for Next Shift</div>
+      <div class="view-text-block">${escapeHtml(diary.instructions || '(none)')}</div>
+    </div>
+  `;
+
+  // Wire print button in view modal
+  document.getElementById('view-print-btn').onclick = () => {
+    closeViewModal();
+    printDiaryObject(diary);
+  };
+
+  document.getElementById('view-modal').classList.remove('hidden');
+}
+
+function closeViewModal() {
+  document.getElementById('view-modal').classList.add('hidden');
+}
+
+/** Load an archived diary back into the editor */
+function loadArchivedDiaryForEdit(id) {
+  if (!confirmAction('Load this diary into the editor? The current unsaved draft will be replaced.')) return;
+  const diary = loadDiaries().find(d => d.id === id);
+  if (!diary) return;
+  currentDiary = JSON.parse(JSON.stringify(diary)); // deep clone
+  populateFormFromDiary(currentDiary);
+  renderEvents();
+  showPage('diary');
+  showToast('Diary loaded for editing. Click Save Diary when done.');
+}
+
+/** Delete an archived diary */
+function deleteArchivedDiary(id) {
+  if (!confirmAction('Permanently delete this diary from the archive? This cannot be undone.')) return;
+  let diaries = loadDiaries();
+  diaries = diaries.filter(d => d.id !== id);
+  saveDiaries(diaries);
+  renderArchive();
+  updateBackupStats();
+  showToast('Diary deleted from archive.');
+}
+
+/** Print a specific archived diary by ID (without opening in editor) */
+function printArchivedDiary(id) {
+  const diary = loadDiaries().find(d => d.id === id);
+  if (!diary) return;
+  printDiaryObject(diary);
+}
+
+// ============================================================
+// PRINT
+// ============================================================
+
+/**
+ * Print the current diary in the editor.
+ */
+function printDiary() {
+  collectFormIntoDiary();
+  printDiaryObject(currentDiary);
+}
+
+/**
+ * Open a print-friendly window with the given diary data.
+ * @param {Object} diary
+ */
+function printDiaryObject(diary) {
+  const sortedEvents = [...(diary.events || [])].sort((a,b) => a.time.localeCompare(b.time));
+
+  const eventsRows = sortedEvents.length === 0
+    ? '<tr><td colspan="2" style="color:#666;font-style:italic">No events recorded.</td></tr>'
+    : sortedEvents.map(e =>
+        `<tr>
+          <td style="width:80pt;font-weight:bold;white-space:nowrap;padding:4pt 6pt;border-bottom:1px solid #ccc">
+            ${escapeHtml(e.time)}
+          </td>
+          <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtml(e.description)}</td>
+        </tr>`
+      ).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Shift Diary — ${escapeHtml(diary.date)} Shift ${escapeHtml(diary.shift || '')}</title>
+  <style>
+    @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10.5pt;
+      color: #111;
+      background: #fff;
+      line-height: 1.55;
+    }
+    .print-header {
+      border-bottom: 3px solid #1a3a6b;
+      padding-bottom: 8pt;
+      margin-bottom: 12pt;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .print-header h1 {
+      font-size: 15pt;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #1a3a6b;
+    }
+    .print-header .plant-name {
+      font-size: 9pt;
+      color: #555;
+      letter-spacing: 0.05em;
+    }
+    .print-header .diary-ref {
+      font-size: 9pt;
+      color: #555;
+      text-align: right;
+    }
+    .section { margin-bottom: 12pt; }
+    .section-title {
+      font-size: 8pt;
+      font-weight: bold;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #1a3a6b;
+      border-bottom: 1pt solid #1a3a6b;
+      padding-bottom: 2pt;
+      margin-bottom: 6pt;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8pt;
+      margin-bottom: 6pt;
+    }
+    .info-field label {
+      font-size: 7.5pt;
+      font-weight: bold;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #555;
+      display: block;
+    }
+    .info-field .val {
+      font-size: 11pt;
+      font-weight: 600;
+      color: #111;
+      border-bottom: 1px solid #aaa;
+      padding-bottom: 1pt;
+      min-height: 16pt;
+    }
+    .text-block {
+      border: 1px solid #ccc;
+      border-radius: 3pt;
+      padding: 6pt 8pt;
+      min-height: 48pt;
+      font-size: 10pt;
+      white-space: pre-wrap;
+      background: #fafafa;
+    }
+    table.events-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+    }
+    table.events-tbl thead tr {
+      background: #eef1f8;
+    }
+    table.events-tbl th {
+      font-size: 8pt;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4pt 6pt;
+      border-bottom: 2px solid #1a3a6b;
+      text-align: left;
+    }
+    .sig-block {
+      margin-top: 20pt;
+      page-break-inside: avoid;
+      border-top: 2px solid #1a3a6b;
+      padding-top: 12pt;
+    }
+    .sig-block h3 {
+      font-size: 8.5pt;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #1a3a6b;
+      margin-bottom: 16pt;
+    }
+    .sig-line {
+      display: flex;
+      align-items: flex-end;
+      gap: 12pt;
+      margin-bottom: 18pt;
+    }
+    .sig-label {
+      font-size: 9pt;
+      font-weight: bold;
+      color: #444;
+      white-space: nowrap;
+      flex: 0 0 170pt;
+    }
+    .sig-underline {
+      flex: 1;
+      border-bottom: 1.5px solid #333;
+      height: 18pt;
+    }
+    .print-footer {
+      margin-top: 10pt;
+      border-top: 1px solid #ccc;
+      padding-top: 5pt;
+      font-size: 7.5pt;
+      color: #888;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="print-header">
+    <div>
+      <div class="plant-name">OPERATIONS DIVISION — SHIFT DIARY</div>
+      <h1>Shift Logbook</h1>
+    </div>
+    <div class="diary-ref">
+      <div>Date: <strong>${escapeHtml(formatDateDisplay(diary.date))}</strong></div>
+      <div>Shift: <strong>${escapeHtml(diary.shift || 'N/A')}</strong></div>
+      <div>Printed: ${new Date().toLocaleString()}</div>
+    </div>
+  </div>
+
+  <!-- Shift Info -->
+  <div class="section">
+    <div class="section-title">Shift Information</div>
+    <div class="info-grid">
+      <div class="info-field">
+        <label>Date</label>
+        <div class="val">${escapeHtml(formatDateDisplay(diary.date))}</div>
+      </div>
+      <div class="info-field">
+        <label>Shift</label>
+        <div class="val">Shift ${escapeHtml(diary.shift || 'N/A')}</div>
+      </div>
+      <div class="info-field">
+        <label>Shift Engineer</label>
+        <div class="val">${escapeHtml(diary.engineer || '')}</div>
+      </div>
+      <div class="info-field">
+        <label>Operator(s)</label>
+        <div class="val">${escapeHtml(diary.operators || '')}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Receiving Status -->
+  <div class="section">
+    <div class="section-title">Receiving Status / Handover Condition</div>
+    <div class="text-block">${escapeHtml(diary.status || '')}</div>
+  </div>
+
+  <!-- Events -->
+  <div class="section">
+    <div class="section-title">Shift Event Log (${sortedEvents.length} entries)</div>
+    <table class="events-tbl">
+      <thead>
+        <tr>
+          <th style="width:70pt">Time</th>
+          <th>Event Description</th>
+        </tr>
+      </thead>
+      <tbody>${eventsRows}</tbody>
+    </table>
+  </div>
+
+  <!-- Instructions -->
+  <div class="section">
+    <div class="section-title">Instructions for Next Shift</div>
+    <div class="text-block">${escapeHtml(diary.instructions || '')}</div>
+  </div>
+
+  <!-- Signatures -->
+  <div class="sig-block">
+    <h3>Signatures</h3>
+    <div class="sig-line">
+      <div class="sig-label">Shift Engineer Signature:</div>
+      <div class="sig-underline"></div>
+    </div>
+    <div class="sig-line">
+      <div class="sig-label">Operator Signature:</div>
+      <div class="sig-underline"></div>
+    </div>
+    <div class="sig-line">
+      <div class="sig-label">Operator Signature:</div>
+      <div class="sig-underline"></div>
+    </div>
+  </div>
+
+  <div class="print-footer">
+    <span>SHIFT LOGBOOK — Confidential Operations Record</span>
+    <span>Diary ID: ${escapeHtml(diary.id)}</span>
+  </div>
+
+  <script>
+    window.onload = function() { window.print(); };
+  </script>
+</body>
+</html>`;
+
+  const w = window.open('', '_blank', 'width=900,height=700');
+  if (w) {
+    w.document.write(html);
+    w.document.close();
+  } else {
+    showToast('Pop-up blocked. Please allow pop-ups for this page to print.', 'warn');
+  }
+}
+
+// ============================================================
+// BACKUP — EXPORT
+// ============================================================
+
+/**
+ * Export all diaries as a JSON file and trigger browser download.
+ */
+function exportBackup() {
+  const diaries = loadDiaries();
+
+  const payload = {
+    exportedAt:  new Date().toISOString(),
+    appName:     'ShiftLogbook',
+    version:     '1.0',
+    totalDiaries: diaries.length,
+    diaries:     diaries
+  };
+
+  const json    = JSON.stringify(payload, null, 2);
+  const blob    = new Blob([json], { type: 'application/json' });
+  const url     = URL.createObjectURL(blob);
+  const a       = document.createElement('a');
+  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+  a.href     = url;
+  a.download = `ShiftLogbook_Backup_${dateStr}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  showToast(`✅ Exported ${diaries.length} diary record(s).`);
+}
+
+// ============================================================
+// BACKUP — IMPORT
+// ============================================================
+
+function triggerImport() {
+  document.getElementById('import-file-input').click();
+}
+
+/**
+ * Handle the file input change event for importing a backup.
+ * @param {Event} event
+ */
+function importBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const payload = JSON.parse(e.target.result);
+
+      // Validate basic structure
+      if (!payload.diaries || !Array.isArray(payload.diaries)) {
+        throw new Error('Invalid backup file: missing diaries array.');
+      }
+
+      const importMode = document.querySelector('input[name="import-mode"]:checked').value;
+      const imported   = payload.diaries;
+
+      if (importMode === 'replace') {
+        if (!confirmAction(
+          `REPLACE mode: This will delete all ${loadDiaries().length} existing diary record(s) and load ${imported.length} record(s) from the backup. Are you sure?`
+        )) {
+          event.target.value = '';
+          return;
+        }
+        saveDiaries(imported);
+        showToast(`✅ Replaced: ${imported.length} diary record(s) imported.`);
+
+      } else {
+        // Merge: add records that don't already exist (matched by ID)
+        const existing   = loadDiaries();
+        const existingIds = new Set(existing.map(d => d.id));
+        const newOnes    = imported.filter(d => !existingIds.has(d.id));
+        const merged     = [...existing, ...newOnes];
+        saveDiaries(merged);
+        showToast(`✅ Merged: ${newOnes.length} new record(s) added (${imported.length - newOnes.length} already existed).`);
+      }
+
+      renderArchive();
+      updateBackupStats();
+
+    } catch (err) {
+      showToast('❌ Import failed: ' + err.message, 'error');
+      console.error('Import error:', err);
+    }
+
+    // Reset file input so the same file can be re-imported if needed
+    event.target.value = '';
+  };
+
+  reader.readAsText(file);
+}
+
+/** Update stats shown on the backup page */
+function updateBackupStats() {
+  const diaries = loadDiaries();
+  const el = document.getElementById('backup-stats');
+  if (el) {
+    el.textContent = `${diaries.length} diary record(s) currently stored`;
+  }
+}
+
+// ============================================================
+// MODAL HELPERS
+// ============================================================
+
+/** Close modal if user clicks the dark overlay (not the box itself) */
+function closeModalOnOverlay(event) {
+  if (event.target === event.currentTarget) {
+    // Which modal?
+    if (event.currentTarget.id === 'event-modal') closeEventModal();
+    if (event.currentTarget.id === 'view-modal')  closeViewModal();
+  }
+}
+
+// ============================================================
+// TOAST NOTIFICATIONS
+// ============================================================
+
+let toastTimer = null;
+
+/**
+ * Show a brief notification toast.
+ * @param {string} msg  — message text
+ * @param {string} type — '' | 'warn' | 'error'
+ */
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast' + (type ? ' toast-' + type : '');
+  el.classList.remove('hidden');
+
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+// ============================================================
+// CONFIRM DIALOG
+// ============================================================
+
+/**
+ * Lightweight wrapper around window.confirm.
+ * @param {string} message
+ * @returns {boolean}
+ */
+function confirmAction(message) {
+  return window.confirm(message);
+}
+
+// ============================================================
+// UTILITY HELPERS
+// ============================================================
+
+/**
+ * Escape HTML special characters to prevent XSS.
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Format a YYYY-MM-DD date string into a readable display format.
+ * @param {string} dateStr — e.g. "2025-06-04"
+ * @returns {string}       — e.g. "04 Jun 2025"
+ */
+function formatDateDisplay(dateStr) {
+  if (!dateStr) return 'N/A';
+  try {
+    // Parse as local date to avoid UTC offset issues
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  } catch (e) {
+    return dateStr;
+  }
+}
+
+// ============================================================
+// KEYBOARD SHORTCUTS
+// ============================================================
+
+document.addEventListener('keydown', (e) => {
+  // Ctrl+S → Save diary
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    e.preventDefault();
+    saveDiary();
+  }
+  // Escape → close any open modal
+  if (e.key === 'Escape') {
+    closeEventModal();
+    closeViewModal();
+  }
+});
