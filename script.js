@@ -458,7 +458,7 @@ function renderArchive() {
       <div class="archive-item-info">
         <div class="archive-item-date">
           ${escapeHtml(displayDate)}
-          <span class="${badgeClass}">SHIFT ${escapeHtml(diary.shift || '?')}</span>
+          <span class="${badgeClass}">${escapeHtml(diary.shift || '?')}</span>
         </div>
         <div class="archive-item-meta">
           <strong>${escapeHtml(diary.engineer || 'Unknown Engineer')}</strong>
@@ -499,7 +499,7 @@ function viewArchivedDiary(id) {
       </table>`;
 
   document.getElementById('view-modal-title').textContent =
-    `${formatDateDisplay(diary.date)} — Shift ${diary.shift || '?'}`;
+    `${formatDateDisplay(diary.date)} — ${diary.shift || '?'} Shift`;
 
   document.getElementById('view-modal-body').innerHTML = `
     <div class="view-section">
@@ -511,7 +511,7 @@ function viewArchivedDiary(id) {
         </div>
         <div class="view-field">
           <div class="view-field-label">Shift</div>
-          <div class="view-field-value">Shift ${escapeHtml(diary.shift || 'N/A')}</div>
+          <div class="view-field-value">${escapeHtml(diary.shift || 'N/A')}</div>
         </div>
         <div class="view-field">
           <div class="view-field-label">Shift Engineer</div>
@@ -614,7 +614,7 @@ function printDiaryObject(diary) {
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <title>Shift Diary — ${escapeHtml(diary.date)} Shift ${escapeHtml(diary.shift || '')}</title>
+  <title>Shift Diary — ${escapeHtml(diary.date)} ${escapeHtml(diary.shift || '')} Shift</title>
   <style>
     @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -775,7 +775,7 @@ function printDiaryObject(diary) {
       </div>
       <div class="info-field">
         <label>Shift</label>
-        <div class="val">Shift ${escapeHtml(diary.shift || 'N/A')}</div>
+        <div class="val">${escapeHtml(diary.shift || 'N/A')}</div>
       </div>
       <div class="info-field">
         <label>Shift Engineer</label>
