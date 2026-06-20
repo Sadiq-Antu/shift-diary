@@ -517,7 +517,7 @@ function renderEvents() {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td class="event-time-cell">${escapeHtml(formatTime24(evt.time))}</td>
-      <td>${escapeHtml(evt.description)}</td>
+      <td>${escapeHtmlNl(evt.description)}</td>
       <td class="event-actions">
         ${isLocked ? '' : `
           <button class="btn btn-sm btn-secondary" onclick="openEditEventModal('${evt.id}')" title="Edit">✏️</button>
@@ -862,7 +862,7 @@ function printDiaryObject(diary) {
           <td style="width:80pt;font-weight:bold;white-space:nowrap;padding:4pt 6pt;border-bottom:1px solid #ccc">
             ${escapeHtml(formatTime24(e.time))}
           </td>
-          <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtml(e.description)}</td>
+          <td style="padding:4pt 6pt;border-bottom:1px solid #ccc">${escapeHtmlNl(e.description)}</td>
         </tr>`
       ).join('');
 
@@ -1338,6 +1338,15 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Escape HTML and convert newlines to <br> tags, preserving line breaks in display.
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeHtmlNl(str) {
+  return escapeHtml(str).replace(/\n/g, '<br>');
 }
 
 /**
