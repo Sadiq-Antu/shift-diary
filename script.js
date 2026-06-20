@@ -455,6 +455,27 @@ function saveDiary() {
 // ============================================================
 
 /**
+ * Sort key for shift-aware chronological ordering.
+ * Night shift (22:00–05:59): times 22:00–23:59 get key 0–119, times 00:00–05:59 get key 120–239.
+ * Morning/Evening shifts: normal HH:MM order.
+ * @param {string} timeStr  HH:MM
+ * @param {string} shift    'Morning'|'Evening'|'Night'
+ * @returns {number}
+ */
+function shiftSortKey(timeStr, shift) {
+  if (!timeStr) return 9999;
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const mins = hh * 60 + mm;
+  if (shift === 'Night') {
+    // 22:00 (1320) onward = first part of shift; 00:00–05:59 = second part
+    return mins >= 22 * 60 ? mins - 22 * 60 : mins + (24 - 22) * 60;
+  }
+  return mins;
+}
+
+
+
+/**
  * Render the events table from currentDiary.events.
  * Events are always sorted chronologically by time.
  */
@@ -469,8 +490,9 @@ function renderEvents() {
     return;
   }
 
-  // Sort events by time (HH:MM string comparison works for 24h format)
-  const sorted = [...currentDiary.events].sort((a, b) => a.time.localeCompare(b.time));
+  // Sort events chronologically, accounting for Night shift spanning midnight
+  const _shift1 = currentDiary.shift || '';
+  const sorted = [...currentDiary.events].sort((a, b) => shiftSortKey(a.time, _shift1) - shiftSortKey(b.time, _shift1));
 
   const isLocked = currentDiary && currentDiary.locked;
 
@@ -684,7 +706,8 @@ function viewArchivedDiary(id) {
   const diary = loadDiaries().find(d => d.id === id);
   if (!diary) return;
 
-  const sortedEvents = [...(diary.events || [])].sort((a,b) => a.time.localeCompare(b.time));
+  const _shiftV = diary.shift || '';
+  const sortedEvents = [...(diary.events || [])].sort((a,b) => shiftSortKey(a.time, _shiftV) - shiftSortKey(b.time, _shiftV));
 
   const eventsHtml = sortedEvents.length === 0
     ? '<p style="color:var(--text-muted);font-size:0.88rem">No events recorded.</p>'
@@ -813,7 +836,8 @@ function printDiary() {
  * @param {Object} diary
  */
 function printDiaryObject(diary) {
-  const sortedEvents = [...(diary.events || [])].sort((a,b) => a.time.localeCompare(b.time));
+  const _shift3 = diary.shift || '';
+  const sortedEvents = [...(diary.events || [])].sort((a,b) => shiftSortKey(a.time, _shift3) - shiftSortKey(b.time, _shift3));
 
   const eventsRows = sortedEvents.length === 0
     ? '<tr><td colspan="2" style="color:#666;font-style:italic">No events recorded.</td></tr>'
